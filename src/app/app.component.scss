@@ -1,0 +1,44 @@
+/* Créditos de Kárdex: visibles en las vistas internas sin duplicarlos en el login. */
+.kardex-system-footer {
+  position: fixed;
+  right: 20px;
+  bottom: 12px;
+  left: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none; /* No bloquea campos ni controles de la aplicación. */
+}
+
+.kardex-system-footer span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 35px;
+  padding: 6px 15px;
+  border: 1px solid rgba(255, 255, 255, .58);
+  border-radius: 20px;
+  box-shadow: 0 3px 14px rgba(27, 34, 43, .08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font: 600 10px/1.35 var(--font-body, Inter, sans-serif);
+  text-align: center;
+}
+
+.kardex-system-footer__developer {
+  color: rgba(255, 255, 255, .95);
+  background: rgba(33, 44, 57, .74);
+}
+
+.kardex-system-footer .kardex-system-footer__version {
+  color: #354357;
+  background: rgba(255, 255, 255, .90);
+  border-color: rgba(132, 147, 163, .37);
+}
+
+@media (max-width: 680px) {
+  .kardex-system-footer { right: 10px; bottom: 8px; left: 10px; gap: 6px; }
+  .kardex-system-footer span { min-height: 31px; padding: 5px 9px; font-size: 9px; }
+}

@@ -6,6 +6,7 @@ import { RequestVerificationUseCase } from '../../../application/request-verific
 import { VerifyAccessCodeUseCase } from '../../../application/verify-access-code.use-case';
 import { AccessCredentials, VerificationChallenge, VerificationChannel } from '../../../domain/models/auth.model';
 import { ASSETS } from '../../../../../core/constants/assets';
+import { APP_INFO } from '../../../../../core/constants/app-info';
 import { AnimatedWaveBackgroundComponent } from '../../../../../shared/ui/animated-wave-background/animated-wave-background.component';
 import { CaptchaService } from '../../../infrastructure/captcha.service';
 
@@ -42,6 +43,7 @@ export class LoginPageComponent {
   @ViewChild('authAlert') private authAlert?: ElementRef<HTMLElement>;
 
   readonly assets = ASSETS;
+  readonly appInfo = APP_INFO;
   readonly step = signal<LoginStep>('credentials');
   readonly captchaId = signal('');
   readonly captchaImage = signal('');

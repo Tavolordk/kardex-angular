@@ -102,3 +102,7 @@ p, small, label, .flow-result__info, .flow-person-summary { overflow-wrap: anywh
   button, a { -webkit-tap-highlight-color: transparent; }
   .registration-card input[type='checkbox'], .registration-card input[type='radio'] { width: auto; }
 }
+
+/* Espacio de seguridad para que los créditos flotantes no tapen los botones
+   del final de cada vista cuando el usuario llega al fondo del documento. */
+.menu-shell, .flow-shell, .exp-shell, .app-shell { padding-bottom: 65px; }
