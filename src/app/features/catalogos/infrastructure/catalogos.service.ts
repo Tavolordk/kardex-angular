@@ -146,6 +146,8 @@ export class CatalogosService {
   tipoVivienda(): Promise<CatalogoOption[]> { return this.obtener('tipo-vivienda'); }
   naturalezaProcedimiento(): Promise<CatalogoOption[]> { return this.obtener('naturaleza-procedi'); }
   estatusDevolucion(): Promise<CatalogoOption[]> { return this.obtener('estatus-devolucion'); }
+  parentesco(): Promise<CatalogoOption[]> { return this.obtener('parentesco'); }
+  tiposContacto(): Promise<CatalogoOption[]> { return this.obtener('tipos-contacto'); }
 
   /** Mantiene la etiqueta como value por compatibilidad con los borradores locales existentes. */
   private normalize(response: unknown): CatalogoOption[] {
@@ -182,14 +184,14 @@ export class CatalogosService {
       'descripcion', 'descripción', 'desc', 'description', 'nombre', 'name', 'label',
       'denominacion', 'denominación', 'valor', 'value', 'texto', 'detalle',
       'sexo', 'identidadGenero', 'nacionalidad', 'pais', 'estadoCivil', 'tipoVulnerabilidad',
-      'tipoSangre', 'factorSangre', 'entidad', 'estado', 'municipio', 'localidad', 'colonia', 'calle', 'tipoArma', 'jerarquia'
+      'parentesco', 'tipoContacto', 'tipoSangre', 'factorSangre', 'entidad', 'estado', 'municipio', 'localidad', 'colonia', 'calle', 'tipoArma', 'jerarquia'
     ]) ?? this.firstReadableString(record);
     if (!label) return null;
     const id = this.firstScalar(record, [
       'idEntidad', 'idEstado', 'idMunicipio', 'idLocalidad', 'idColonia', 'idCalle', 'id', 'idRegistro', 'idElemento', 'idCatalogo',
       'clave', 'cveEntidad', 'claveEntidad', 'codigo', 'code', 'key',
       'idSexo', 'idIdentidadGenero', 'idNacionalidad', 'idPais', 'idEstadoCivil',
-      'idTipoVulnerabilidad', 'fk', 'pk'
+      'idTipoVulnerabilidad', 'idParentesco', 'idTipoContacto', 'fk', 'pk'
     ]);
     return { value: label, label, id: id ?? undefined, raw: { ...record, __catalogId: id ?? index } };
   }

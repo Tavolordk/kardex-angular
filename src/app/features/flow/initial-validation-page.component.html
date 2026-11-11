@@ -8,14 +8,14 @@
       <app-section-header title="Validación inicial" subtitle="Revisión de los datos capturados en el registro inicial" [showBadges]="false" />
       <div class="flow-content">
         <nav class="flow-steps" aria-label="Etapas del proceso">
-          <a routerLink="/registro" class="flow-step flow-step--done"><span>1</span> Registro</a>
-          <span class="flow-step flow-step--current" aria-current="step"><span>2</span> Validación inicial</span>
-          <span class="flow-step"><span>3</span> Consulta</span>
+          <a routerLink="/consulta" class="flow-step flow-step--done"><span>1</span> Consulta</a>
+          <a routerLink="/registro" class="flow-step flow-step--done"><span>2</span> Registro</a>
+          <span class="flow-step flow-step--current" aria-current="step"><span>3</span> Validación inicial</span>
           <span class="flow-step"><span>4</span> Menú</span>
         </nav>
         <section class="flow-card" aria-labelledby="review-title">
           <div class="flow-card__header">
-            <div><span class="flow-eyebrow">SEGUNDA ETAPA</span><h2 id="review-title">Revisión de la información</h2><p>Confirma que los datos obligatorios estén completos antes de consultar el perfil.</p></div>
+            <div><span class="flow-eyebrow">REVISIÓN DE REGISTRO</span><h2 id="review-title">Revisión de la información</h2><p>Confirma que los datos obligatorios estén completos antes de consultar el perfil.</p></div>
             <span class="flow-status" [class.flow-status--good]="complete()">{{ complete() ? 'Captura completa' : 'Revisión pendiente' }}</span>
           </div>
           @if (loading()) { <p role="status" class="flow-notice">Recuperando el registro...</p> }

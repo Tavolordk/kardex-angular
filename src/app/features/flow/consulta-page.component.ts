@@ -19,7 +19,7 @@ import { SectionHeaderComponent } from '../../shared/ui/section-header/section-h
 export class ConsultaPageComponent implements OnInit {
   private readonly repository = inject(HttpRegistroRepository);
   private readonly local = inject(LocalStorageRegistroRepository);
-  private readonly flow = inject(KardexFlowService);
+  readonly flow = inject(KardexFlowService);
   private readonly router = inject(Router);
   private readonly signOutUseCase = inject(SignOutUseCase);
   readonly session = inject(GetCurrentSessionUseCase).execute();
@@ -30,7 +30,7 @@ export class ConsultaPageComponent implements OnInit {
   readonly draft = signal<RegistroDraft | null>(null);
   readonly filtered = computed(() => {
     const person = this.draft();
-    if (!person || !this.flow.isProfileValidated(person.curp)) return null;
+    if (!person) return null;
     const term = this.query().trim().toLocaleUpperCase('es-MX');
     const haystack = [person.curp, person.cuip, person.numeroNomina, person.nombres, person.primerApellido, person.segundoApellido].join(' ').toLocaleUpperCase('es-MX');
     return !term || haystack.includes(term) ? person : null;
@@ -47,7 +47,14 @@ export class ConsultaPageComponent implements OnInit {
   onSearch(event: Event): void { this.query.set((event.target as HTMLInputElement).value); }
   async selectProfile(): Promise<void> {
     const person = this.filtered();
-    if (!person || !this.flow.selectProfile(person.curp)) return;
+    if (!person) return;
+    // Puede consultarse la información desde el inicio, pero abrir el expediente
+    // requiere la revisión inicial que el sistema ya exigía.
+    if (!this.flow.isProfileValidated(person.curp)) {
+      await this.router.navigateByUrl('/validacion-inicial');
+      return;
+    }
+    if (!this.flow.selectProfile(person.curp)) return;
     await this.router.navigateByUrl('/menu');
   }
   toggleSidebar(): void { this.sidebarOpen.update(open => !open); }

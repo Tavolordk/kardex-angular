@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, selectedProfileGuard, reviewedProfileGuard } from './features/auth/presentation/guards/auth.guard';
+import { authGuard, guestGuard, selectedProfileGuard } from './features/auth/presentation/guards/auth.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -15,7 +15,7 @@ export const routes: Routes = [
   },
   {
     path: 'consulta',
-    canActivate: [authGuard, reviewedProfileGuard],
+    canActivate: [authGuard],
     loadComponent: () => import('./features/flow/consulta-page.component').then(m => m.ConsultaPageComponent)
   },
   {
@@ -32,6 +32,12 @@ export const routes: Routes = [
     path: 'modulo/:modulo',
     canActivate: [authGuard, selectedProfileGuard],
     loadComponent: () => import('./features/expediente/presentation/pages/modulo-page/modulo-page.component').then(m => m.ModuloPageComponent)
+  },
+  { path: 'administracion', redirectTo: 'administracion/usuarios', pathMatch: 'full' },
+  {
+    path: 'administracion/usuarios',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/administracion/presentation/pages/usuarios-page/usuarios-page.component').then(m => m.UsuariosPageComponent)
   },
   { path: '**', redirectTo: 'login' }
 ];

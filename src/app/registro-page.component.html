@@ -10,12 +10,12 @@
 
   <div class="body-layout">
     <aside class="sidebar" [class.collapsed]="!sidebarOpen()">
-      <div class="sidebar-head"><span>MÓDULOS</span><button class="icon-btn sm" (click)="toggleSidebar()">‹</button></div>
+      <div class="sidebar-head"><button class="icon-btn sm" (click)="toggleSidebar()">‹</button></div>
       <nav>
         <a><i>▦</i><div><b>Tablero principal</b><span>Resumen general</span></div></a>
         <a><i>▥</i><div><b>Consolidación RNPSP</b><span>Importación y validación</span></div></a>
-        <a class="active"><i>▣</i><div><b>Registro</b><span>Captura inicial</span></div><em>›</em></a>
-        <a><i>⌕</i><div><b>Consulta</b><span>Búsqueda de personal</span></div></a>
+        <a class="active"><i>⌕</i><div><b>Consulta</b><span>Búsqueda de personal</span></div><em>›</em></a>
+        <a><i>▣</i><div><b>Registro</b><span>Captura inicial</span></div></a>
         <a><i>⚙</i><div><b>Administración</b><span>Usuarios y permisos</span></div></a>
       </nav>
     </aside>

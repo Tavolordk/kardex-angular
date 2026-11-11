@@ -14,18 +14,13 @@ export const authGuard: CanActivateFn = (_route, state) => {
 
 export const guestGuard: CanActivateFn = () => {
   const session = inject(GetCurrentSessionUseCase).execute();
-  return session ? inject(Router).createUrlTree(['/registro']) : true;
+  return session ? inject(Router).createUrlTree(['/consulta']) : true;
 };
 
-/** No abrir los módulos sin elegir antes un perfil en Consulta. */
+/** El expediente solo puede abrirse tras seleccionar un perfil validado. */
 export const selectedProfileGuard: CanActivateFn = () => {
   const flow = inject(KardexFlowService);
   return flow.hasSelectedProfile()
     ? true
-    : inject(Router).createUrlTree([flow.isValidated() ? '/consulta' : '/registro']);
+    : inject(Router).createUrlTree(['/consulta']);
 };
-
-/** El usuario primero termina Registro y confirma su revisión inicial. */
-export const reviewedProfileGuard: CanActivateFn = () =>
-  inject(KardexFlowService).isValidated()
-    ? true : inject(Router).createUrlTree(['/validacion-inicial']);

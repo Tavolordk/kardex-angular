@@ -42,7 +42,14 @@
         <div class="modal-fields" [formGroup]="contactForm">
           <label class="field required"><span>Nombre contacto de emergencia</span><input appInputCase formControlName="nombre" placeholder="Nombre completo" /></label>
           <label class="field required"><span>Teléfono del contacto de emergencia</span><input appInputCase formControlName="telefono" inputmode="numeric" maxlength="10" placeholder="Ej. 5598765432" /></label>
-          <label class="field required"><span>Parentesco</span><select formControlName="parentesco"><option value="">Seleccione...</option><option>Madre</option><option>Padre</option><option>Esposo(a)</option><option>Hermano(a)</option><option>Hijo(a)</option><option>Familiar</option><option>Tía</option><option>Tío</option><option>Otro</option></select></label>
+          <label class="field required"><span>Parentesco</span><select formControlName="parentesco"><option value="">Seleccione...</option>
+            @for (item of parentescos(); track item.value) {
+              <option [value]="item.value">{{ item.label }}</option>
+            }
+            @if (parentescoNoCatalogado(); as value) {
+              <option [value]="value">{{ value }}</option>
+            }
+          </select></label>
         </div>
       </div>
       <footer class="contact-modal__actions"><button type="button" class="secondary-action" (click)="closeModal()">Cancelar</button><button type="button" class="primary" (click)="saveContact()">{{ editingIndex() === null ? 'Agregar' : 'Guardar cambios' }}</button></footer>

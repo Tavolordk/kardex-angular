@@ -56,4 +56,6 @@ export type CatalogoEndpoint =
   | 'mecanismo-financiamiento'
   | 'tipo-vivienda'
   | 'naturaleza-procedi'
-  | 'estatus-devolucion';
+  | 'estatus-devolucion'
+  | 'parentesco'
+  | 'tipos-contacto';

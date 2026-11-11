@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } from '@angular/core';
+import { CatalogoOption } from '../../../../catalogos/domain/models/catalogo.model';
+import { CatalogosService } from '../../../../catalogos/infrastructure/catalogos.service';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { InputCaseDirective } from '../../../../../shared/directives/input-case.directive';
 import { EmergencyContact, NormalContact } from '../../../domain/models/registro.model';
@@ -11,7 +13,28 @@ import { EmergencyContact, NormalContact } from '../../../domain/models/registro
   styleUrls: ['../form-sections.scss', './contacto-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class ContactoFormComponent {
+export class ContactoFormComponent implements OnInit {
+  private readonly catalogos = inject(CatalogosService);
+  readonly parentescos = signal<CatalogoOption[]>([]);
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const options = await this.catalogos.parentesco();
+      if (!options.length) throw new Error('Catálogo de parentesco vacío');
+      this.parentescos.set(options);
+    } catch {
+      // Compatibilidad: no impedir que el usuario capture datos si falla la API.
+      this.parentescos.set(['Madre', 'Padre', 'Esposo(a)', 'Hermano(a)', 'Hijo(a)', 'Familiar', 'Tía', 'Tío', 'Otro']
+        .map(label => ({ label, value: label, raw: label })));
+    }
+  }
+
+  // Permite seguir editando contactos guardados antes del cambio de catálogo.
+  parentescoNoCatalogado(): string | null {
+    const value = this.contactForm.controls.parentesco.value;
+    return value && !this.parentescos().some(option => option.value === value) ? value : null;
+  }
+
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly form = input.required<FormGroup>();
 

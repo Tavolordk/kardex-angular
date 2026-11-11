@@ -21,10 +21,10 @@ export class SidebarComponent {
   readonly open = input(true);
   readonly toggled = output<void>();
   readonly assets = ASSETS;
-  // Figma conserva tres módulos. Administración permanece deshabilitada: no hay endpoint provisto.
+  // Administración muestra la interfaz Figma; la persistencia real requiere contratos de API.
   readonly items: readonly MenuItem[] = [
-    { title: 'Registro', description: 'Captura inicial', icon: ASSETS.icons.registro, path: '/registro' },
     { title: 'Consulta', description: 'Búsqueda de personal', icon: ASSETS.icons.search, path: '/consulta' },
-    { title: 'Administración', description: 'Usuarios y permisos', icon: ASSETS.icons.administration }
+    { title: 'Registro', description: 'Captura inicial', icon: ASSETS.icons.registro, path: '/registro' },
+    { title: 'Administración', description: 'Usuarios y permisos', icon: ASSETS.icons.administration, path: '/administracion/usuarios' }
   ];
 }

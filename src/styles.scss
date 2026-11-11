@@ -91,7 +91,7 @@ app-login-page input[type='email'] {
    formularios largos, modales y tablas con información variable. */
 :root { --kardex-min-tap: 40px; }
 app-root, app-login-page, app-registro-page, app-menu-page,
-app-modulo-page, app-consulta-page, app-initial-validation-page { display: block; max-width: 100%; min-width: 0; }
+app-modulo-page, app-consulta-page, app-initial-validation-page, app-usuarios-page { display: block; max-width: 100%; min-width: 0; }
 main, section, article, .workspace, .menu-main, .exp-main { min-width: 0; }
 input, select, textarea, button { max-width: 100%; }
 input[type='file'] { min-width: 0; }
@@ -106,3 +106,6 @@ p, small, label, .flow-result__info, .flow-person-summary { overflow-wrap: anywh
 /* Espacio de seguridad para que los créditos flotantes no tapen los botones
    del final de cada vista cuando el usuario llega al fondo del documento. */
 .menu-shell, .flow-shell, .exp-shell, .app-shell { padding-bottom: 65px; }
+
+/* Contenedor de Administración: márgenes inferiores reservados al pie institucional. */
+.usuarios-shell { padding-bottom: 65px; }

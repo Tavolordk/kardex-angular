@@ -20,7 +20,7 @@
   height: 54px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0 12px;
   border-bottom: 1px solid rgba(255,255,255,.05);
 }
@@ -169,7 +169,7 @@ nav {
     display: initial;
   }
 
-  .sidebar--closed .sidebar-title { justify-content: space-between; }
+  .sidebar--closed .sidebar-title { justify-content: flex-end; }
   .sidebar--closed .menu-item { justify-content: flex-start; padding: 8px 12px; }
 
   .menu-item {
