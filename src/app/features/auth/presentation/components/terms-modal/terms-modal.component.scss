@@ -1,0 +1,103 @@
+:host { display: contents; }
+
+.terms-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vh, 28px);
+  overflow-y: auto;
+  background: rgba(4, 15, 29, .83);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+
+.terms-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 820px);
+  max-height: min(92dvh, 900px);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(201, 171, 109, .45);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 25px 110px rgba(0, 0, 0, .45);
+  color: #1d2b39;
+  font-family: var(--font-body, Arial, sans-serif);
+  outline: none;
+}
+
+.terms-header {
+  flex: 0 0 auto;
+  padding: 23px 32px 17px;
+  border-bottom: 3px solid #b29a6a;
+  color: #fff;
+  background: linear-gradient(114deg, #0b2539 0%, #15354a 68%, #1c4052 100%);
+}
+.terms-header__identity { display: flex; align-items: center; gap: 11px; }
+.terms-seal {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #cbb580;
+  border-radius: 50%;
+  color: #ecd49d;
+  font: 700 25px/1 Georgia, serif;
+}
+.terms-overline { color: #e2d0a5; font-size: 10px; font-weight: 800; letter-spacing: .13em; }
+.terms-header h2 { margin: 12px 0 7px; font: 700 clamp(21px, 3vw, 28px)/1.22 var(--font-heading, Arial, sans-serif); }
+.terms-header p { margin: 0; color: #e2e9f0; font-size: 12px; line-height: 1.55; }
+.terms-version { display: block; margin-top: 10px; color: #d2c29b; font-size: 10px; font-weight: 600; }
+
+.terms-document {
+  flex: 1 1 auto;
+  min-height: 75px;
+  padding: 23px 34px 26px;
+  overflow-y: auto;
+  background: #fffdf9;
+  color: #26323c;
+  scrollbar-color: #aeb9c2 #f3f4f3;
+}
+.terms-document:focus-visible { outline: 2px solid #31628a; outline-offset: -3px; }
+.terms-document p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.76; text-align: justify; overflow-wrap: normal; }
+.terms-document .terms-lead { font-size: 13px; line-height: 1.74; }
+.terms-document h3 { margin: 20px 0 8px; color: #143a53; font-size: 13px; font-weight: 800; line-height: 1.45; }
+.terms-document h3:first-of-type { margin-top: 14px; }
+.terms-sources { display: grid; gap: 7px; padding-top: 16px; border-top: 1px solid #e0e1de; }
+.terms-sources strong { font-size: 12px; }
+.terms-sources a { color: #175c86; font-size: 11px; line-height: 1.5; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.terms-sources a:focus-visible { outline: 2px solid #1e648e; outline-offset: 3px; }
+
+.terms-footer {
+  flex: 0 0 auto;
+  padding: 17px 32px 16px;
+  border-top: 1px solid #e2e5e8;
+  background: #f7f9fb;
+}
+.terms-acknowledge { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; color: #273743; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.terms-acknowledge input { flex: 0 0 19px; width: 19px; height: 19px; margin: 0; accent-color: #15567b; cursor: pointer; }
+.terms-confirmed { margin: 0; color: #1c644d; font-size: 12px; font-weight: 700; }
+.terms-actions { display: flex; justify-content: flex-end; align-items: center; gap: 11px; margin-top: 14px; }
+.terms-actions button { min-height: 42px; border-radius: 9px; padding: 10px 17px; font-size: 12px; font-weight: 800; cursor: pointer; }
+.terms-decline { border: 1px solid #a7b4bd; background: transparent; color: #334d61; }
+.terms-accept { border: 1px solid #123f5b; background: #123f5b; color: #fff; }
+.terms-accept:disabled { border-color: #b4bec6; background: #b4bec6; color: #edf0f1; cursor: not-allowed; }
+.terms-actions button:focus-visible, .terms-acknowledge input:focus-visible { outline: 3px solid #b99650; outline-offset: 3px; }
+.terms-note { margin: 11px 0 0; color: #657381; font-size: 10px; line-height: 1.5; }
+
+@media (max-width: 580px) {
+  .terms-overlay { padding: 7px; }
+  .terms-dialog { max-height: 97dvh; border-radius: 12px; }
+  .terms-header { padding: 15px 17px 12px; }
+  .terms-header h2 { margin-top: 10px; font-size: 20px; }
+  .terms-overline { font-size: 9px; }
+  .terms-document { padding: 17px 18px; }
+  .terms-document p { text-align: left; font-size: 12px; }
+  .terms-footer { padding: 13px 16px; }
+  .terms-actions { gap: 7px; }
+  .terms-actions button { flex: 1; padding: 9px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .terms-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; } }

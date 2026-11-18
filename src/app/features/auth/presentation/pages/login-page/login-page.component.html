@@ -1,4 +1,4 @@
-<div class="login-shell" [class.is-verification]="step() === 'verification'">
+<div class="login-shell" [class.is-verification]="step() === 'verification'" [attr.inert]="termsModalOpen() ? '' : null">
   <div class="login-backdrop" aria-hidden="true"></div>
   <app-animated-wave-background class="login-wave-animation" aria-hidden="true" />
   <div class="login-tone" aria-hidden="true"></div>
@@ -158,6 +158,15 @@
           </button>
         </form>
       }
+      <p class="terms-login-row">
+        @if (!termsAccepted()) {
+          <span>Para iniciar sesión, consulta y acepta los </span>
+        }
+        <a #termsLink href="#terminos-y-condiciones" class="terms-login-link" (click)="openTerms($event)">Términos y condiciones</a>
+        @if (termsAccepted()) {
+          <span class="terms-login-accepted">Aceptados</span>
+        }
+      </p>
     </section>
   </main>
 
@@ -166,3 +175,7 @@
     <span class="version-chip">{{ appInfo.version }}</span>
   </footer>
 </div>
+
+@if (termsModalOpen()) {
+  <app-terms-modal [alreadyAccepted]="termsAccepted()" (accepted)="acceptTerms()" (closed)="closeTerms()" />
+}

@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AccessCredentials, AuthSession, VerificationChallenge, VerificationChannel } from '../domain/models/auth.model';
 import { AuthRepository } from '../domain/repositories/auth.repository';
+import { TermsAcceptanceService } from './terms-acceptance.service';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -44,7 +45,7 @@ export class HttpAuthRepository implements AuthRepository {
   private readonly loginBase = '/api/login/Login';
   private activeChallenge: ActiveChallenge | null = null;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient, private readonly termsAcceptance: TermsAcceptanceService) {}
 
   async requestVerification(credentials: AccessCredentials): Promise<VerificationChallenge> {
     const body = {
@@ -150,6 +151,7 @@ export class HttpAuthRepository implements AuthRepository {
 
   clearSession(): void {
     if (typeof window !== 'undefined') window.localStorage.removeItem(this.storageKey);
+    this.termsAcceptance.clear();
     this.activeChallenge = null;
   }
 

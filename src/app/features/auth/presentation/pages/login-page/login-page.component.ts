@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, QueryList, ViewChild, ViewChildren, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { InputCaseDirective } from '../../../../../shared/directives/input-case.directive';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { RequestVerificationUseCase } from '../../../application/request-verification.use-case';
 import { VerifyAccessCodeUseCase } from '../../../application/verify-access-code.use-case';
 import { AccessCredentials, VerificationChallenge, VerificationChannel } from '../../../domain/models/auth.model';
@@ -9,6 +9,9 @@ import { ASSETS } from '../../../../../core/constants/assets';
 import { APP_INFO } from '../../../../../core/constants/app-info';
 import { AnimatedWaveBackgroundComponent } from '../../../../../shared/ui/animated-wave-background/animated-wave-background.component';
 import { CaptchaService } from '../../../infrastructure/captcha.service';
+import { TermsAcceptanceService } from '../../../infrastructure/terms-acceptance.service';
+import { GetCurrentSessionUseCase } from '../../../application/get-current-session.use-case';
+import { TermsModalComponent } from '../../components/terms-modal/terms-modal.component';
 
 type LoginStep = 'credentials' | 'verification';
 type CodeControlName = 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'd6';
@@ -22,7 +25,7 @@ interface VerificationOption {
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [ReactiveFormsModule, AnimatedWaveBackgroundComponent, InputCaseDirective],
+  imports: [ReactiveFormsModule, AnimatedWaveBackgroundComponent, InputCaseDirective, TermsModalComponent],
   templateUrl: './login-page.component.html',
   styleUrl: './login-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -33,6 +36,9 @@ export class LoginPageComponent {
   private readonly verifyAccessCode = inject(VerifyAccessCodeUseCase);
   private readonly captchaService = inject(CaptchaService);
   private readonly router = inject(Router);
+  private readonly activatedRoute = inject(ActivatedRoute);
+  private readonly termsAcceptance = inject(TermsAcceptanceService);
+  private readonly getCurrentSession = inject(GetCurrentSessionUseCase);
   private readonly destroyRef = inject(DestroyRef);
   private timerId: number | null = null;
   private lastCredentials: AccessCredentials | null = null;
@@ -41,10 +47,13 @@ export class LoginPageComponent {
   @ViewChild('credentialsFormElement') private credentialsFormElement?: ElementRef<HTMLFormElement>;
   @ViewChild('verificationFormElement') private verificationFormElement?: ElementRef<HTMLFormElement>;
   @ViewChild('authAlert') private authAlert?: ElementRef<HTMLElement>;
+  @ViewChild('termsLink') private termsLink?: ElementRef<HTMLAnchorElement>;
 
   readonly assets = ASSETS;
   readonly appInfo = APP_INFO;
   readonly step = signal<LoginStep>('credentials');
+  readonly termsAccepted = signal(this.termsAcceptance.isAccepted());
+  readonly termsModalOpen = signal(false);
   readonly captchaId = signal('');
   readonly captchaImage = signal('');
   readonly captchaToken = signal<string | null>(null);
@@ -81,7 +90,45 @@ export class LoginPageComponent {
   constructor() {
     this.destroyRef.onDestroy(() => this.stopTimer());
     this.applyChannelRules(this.credentialsForm.controls.channel.value);
+    // El formulario se muestra normalmente: el modal sólo abre al pulsar el enlace.
     void this.refreshCaptcha();
+  }
+
+  openTerms(event: MouseEvent): void {
+    event.preventDefault();
+    this.termsModalOpen.set(true);
+  }
+
+  closeTerms(): void {
+    this.termsModalOpen.set(false);
+    if (!this.termsAcceptance.isAccepted()) {
+      this.errorMessage.set('Debes leer y aceptar los términos y condiciones antes de continuar.');
+    }
+    this.focusTermsLink();
+  }
+
+  acceptTerms(): void {
+    this.termsAcceptance.accept();
+    this.termsAccepted.set(true);
+    this.termsModalOpen.set(false);
+    if (this.errorMessage() === 'Debes leer y aceptar los términos y condiciones antes de continuar.') {
+      this.errorMessage.set('');
+    }
+
+    // Una sesión existente también queda bloqueada tras cambio de versión.
+    if (this.getCurrentSession.execute()) {
+      const requested = this.activatedRoute.snapshot.queryParamMap.get('returnUrl');
+      const destination = requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/consulta';
+      void this.router.navigateByUrl(destination, { replaceUrl: true });
+    } else {
+      // No volver a generar un captcha ya introducido por el usuario.
+      if (!this.captchaId() && !this.captchaLoading()) void this.refreshCaptcha();
+      this.focusTermsLink();
+    }
+  }
+
+  private focusTermsLink(): void {
+    window.setTimeout(() => this.termsLink?.nativeElement.focus(), 0);
   }
 
   currentChannel(): VerificationChannel {
@@ -90,6 +137,12 @@ export class LoginPageComponent {
 
 
   async submitCredentials(): Promise<void> {
+    if (!this.termsAcceptance.isAccepted()) {
+      this.termsAccepted.set(false);
+      this.errorMessage.set('Debes leer y aceptar los términos y condiciones antes de continuar.');
+      this.focusAlert();
+      return;
+    }
     this.errorMessage.set('');
     this.resendSuccess.set('');
     this.credentialsForm.markAllAsTouched();
@@ -144,6 +197,12 @@ export class LoginPageComponent {
   }
 
   async submitVerification(): Promise<void> {
+    if (!this.termsAcceptance.isAccepted()) {
+      this.termsAccepted.set(false);
+      this.errorMessage.set('Debes leer y aceptar los términos y condiciones antes de continuar.');
+      this.focusAlert();
+      return;
+    }
     this.errorMessage.set('');
     this.resendSuccess.set('');
     this.verificationForm.markAllAsTouched();
@@ -171,6 +230,12 @@ export class LoginPageComponent {
   }
 
   async resendCode(): Promise<void> {
+    if (!this.termsAcceptance.isAccepted()) {
+      this.termsAccepted.set(false);
+      this.errorMessage.set('Debes leer y aceptar los términos y condiciones antes de continuar.');
+      this.focusAlert();
+      return;
+    }
     if (!this.lastCredentials || this.busy()) return;
 
     this.errorMessage.set('');

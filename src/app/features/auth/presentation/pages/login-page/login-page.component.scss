@@ -538,6 +538,37 @@
 .resend-button { padding: 6px; border: 0; color: #fff; background: transparent; cursor: pointer; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .resend-button:disabled { opacity: .55; cursor: wait; }
 
+.terms-login-row {
+  margin: 19px 0 0;
+  color: rgba(255, 255, 255, .88);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: center;
+}
+
+.terms-login-link {
+  color: #f6dfaa;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+.terms-login-link:hover { color: #fff0ca; }
+.terms-login-link:focus-visible {
+  outline: 2px solid #f6dfaa;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.terms-login-accepted {
+  display: inline-block;
+  margin-left: 10px;
+  color: #d3f5e5;
+  font-size: 11px;
+  font-weight: 700;
+}
+.terms-login-accepted::before { content: '✓ '; }
+
 .login-footer {
   position: relative;
   z-index: 1;
