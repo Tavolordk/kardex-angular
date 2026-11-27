@@ -1,3 +1,4 @@
+import { HttpAuthRepository } from '../../infrastructure/http-auth.repository';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { GetCurrentSessionUseCase } from '../../application/get-current-session.use-case';
@@ -9,7 +10,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
   if (session && inject(TermsAcceptanceService).isAccepted()) return true;
 
   return inject(Router).createUrlTree(['/login'], {
-    queryParams: { returnUrl: state.url }
+    queryParams: { returnUrl: state.url, ...(inject(HttpAuthRepository).getStoredSession() && !session ? { sesion: 'expirada' } : {}) }
   });
 };
 

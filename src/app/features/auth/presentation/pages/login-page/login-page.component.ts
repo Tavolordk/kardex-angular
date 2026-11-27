@@ -1,3 +1,4 @@
+import { loginSessionMessage } from '../../../infrastructure/session-policy';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, QueryList, ViewChild, ViewChildren, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { InputCaseDirective } from '../../../../../shared/directives/input-case.directive';
@@ -62,6 +63,7 @@ export class LoginPageComponent {
   readonly secondsRemaining = signal(120);
   readonly busy = signal(false);
   readonly errorMessage = signal('');
+  readonly sessionNotice = signal(loginSessionMessage(this.activatedRoute.snapshot.queryParamMap.get('sesion')));
   readonly resendSuccess = signal('');
   readonly codeControlNames: readonly CodeControlName[] = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'];
 
@@ -89,6 +91,8 @@ export class LoginPageComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.stopTimer());
+    const subscription = this.activatedRoute.queryParamMap.subscribe(params => this.sessionNotice.set(loginSessionMessage(params.get('sesion'))));
+    this.destroyRef.onDestroy(() => subscription.unsubscribe());
     this.applyChannelRules(this.credentialsForm.controls.channel.value);
     // El formulario se muestra normalmente: el modal sólo abre al pulsar el enlace.
     void this.refreshCaptcha();
@@ -137,6 +141,7 @@ export class LoginPageComponent {
 
 
   async submitCredentials(): Promise<void> {
+    this.sessionNotice.set('');
     if (!this.termsAcceptance.isAccepted()) {
       this.termsAccepted.set(false);
       this.errorMessage.set('Debes leer y aceptar los términos y condiciones antes de continuar.');

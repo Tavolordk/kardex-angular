@@ -37,6 +37,9 @@
 
       @if (step() === 'credentials') {
         <form #credentialsFormElement class="credentials-form" [formGroup]="credentialsForm" (ngSubmit)="submitCredentials()" novalidate>
+          @if (sessionNotice()) {
+            <div class="form-alert" role="status"><span class="form-alert-icon" aria-hidden="true">!</span><p>{{ sessionNotice() }}</p></div>
+          }
           @if (errorMessage()) {
             <div #authAlert class="form-alert" role="alert" tabindex="-1"><span class="form-alert-icon" aria-hidden="true">!</span><p>{{ errorMessage() }}</p></div>
           }

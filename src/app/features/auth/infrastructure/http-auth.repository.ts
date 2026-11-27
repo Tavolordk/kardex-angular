@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
+import { ACTIVITY_STORAGE_KEY, SESSION_STORAGE_KEY, deadline } from './session-policy';
 import { AccessCredentials, AuthSession, VerificationChallenge, VerificationChannel } from '../domain/models/auth.model';
 import { AuthRepository } from '../domain/repositories/auth.repository';
 import { TermsAcceptanceService } from './terms-acceptance.service';
@@ -41,7 +42,8 @@ interface ActiveChallenge {
 
 @Injectable()
 export class HttpAuthRepository implements AuthRepository {
-  private readonly storageKey = 'kardex.auth.session.v1';
+  private readonly storageKey = SESSION_STORAGE_KEY;
+  private refreshInFlight: Promise<AuthSession> | null = null;
   private readonly loginBase = '/api/login/Login';
   private activeChallenge: ActiveChallenge | null = null;
 
@@ -101,6 +103,7 @@ export class HttpAuthRepository implements AuthRepository {
       const data = this.unwrap<SesionResponse>(response, 'No fue posible verificar el código.');
       const session = this.toSession(data, current.email);
       this.writeSession(session);
+      window.localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify({ sid: session.sid ?? session.userId, at: Date.now() }));
       this.activeChallenge = null;
       return session;
     } catch (error) {
@@ -108,54 +111,64 @@ export class HttpAuthRepository implements AuthRepository {
     }
   }
 
-  async refreshSession(): Promise<AuthSession> {
-    const current = this.getStoredSession();
-    if (!current?.refreshToken) throw new Error('No existe una sesión que pueda renovarse.');
-    try {
-      const response = await firstValueFrom(
-        this.http.post<ApiResponse<SesionResponse>>(`${this.loginBase}/refrescar-token`, { refreshToken: current.refreshToken })
-      );
-      const data = this.unwrap<SesionResponse>(response, 'No fue posible renovar la sesión.');
-      const session = this.toSession(data, current.userId || '');
-      this.writeSession(session);
-      return session;
-    } catch (error) {
-      this.clearSession();
-      throw new Error(this.errorMessage(error, 'La sesión expiró. Inicia sesión nuevamente.'));
-    }
+  refreshSession(): Promise<AuthSession> {
+    if (this.refreshInFlight) return this.refreshInFlight;
+    const initial = this.getStoredSession();
+    const renew = async (): Promise<AuthSession> => {
+      const current = this.getStoredSession();
+      if (!initial || !current?.refreshToken || (current.sid ?? current.userId) !== (initial.sid ?? initial.userId)) {
+        throw new Error('No existe una sesión que pueda renovarse.');
+      }
+      if (current.refreshToken !== initial.refreshToken) return current; // Otra pestaña renovó.
+      const response = await firstValueFrom(this.http.post<ApiResponse<SesionResponse>>(
+        `${this.loginBase}/refrescar-token`, { refreshToken: current.refreshToken }
+      ).pipe(timeout(10_000)));
+      const data = this.unwrap(response, 'No fue posible renovar la sesión.');
+      const session = this.toSession(data, current.userId);
+      // No resucitar una sesión cerrada o reemplazada mientras esperaba la respuesta.
+      const latest = this.getStoredSession();
+      if (!latest || latest.refreshToken !== current.refreshToken) throw new Error('La sesión cambió durante la renovación.');
+      this.writeSession({ ...session, sid: session.sid ?? current.sid, sessionExpiresAt: session.sessionExpiresAt ?? current.sessionExpiresAt });
+      return this.getStoredSession()!;
+    };
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    // Web Locks espera el callback asíncrono; await aplana su tipo en lib.dom.
+    const runRefresh = async (): Promise<AuthSession> => {
+      if (locks) return await locks.request('kardex-auth-refresh', renew);
+      return await renew();
+    };
+    const pending: Promise<AuthSession> = runRefresh().finally(() => {
+      this.refreshInFlight = null;
+    });
+    this.refreshInFlight = pending;
+    return pending;
   }
 
   async signOut(reason = 'Cerrar sesion'): Promise<void> {
     const current = this.getStoredSession();
-    try {
-      if (current?.refreshToken) {
-        const response = await firstValueFrom(
-          this.http.post<ApiResponse<CierreResponse>>(`${this.loginBase}/cerrar-sesion`, {
-            refreshToken: current.refreshToken,
-            motivo: reason
-          })
-        );
-        if (!response.success) throw new Error(response.message || 'No fue posible cerrar la sesión.');
-      }
-    } finally {
-      this.clearSession();
+    this.clearSession(); // Cierre local inmediato, incluso sin red.
+    if (current?.refreshToken) {
+      const response = await firstValueFrom(this.http.post<ApiResponse<CierreResponse>>(`${this.loginBase}/cerrar-sesion`, {
+        refreshToken: current.refreshToken, motivo: reason
+      }).pipe(timeout(10_000)));
+      if (!response.success) throw new Error(response.message || 'No fue posible cerrar la sesión en el servidor.');
     }
   }
 
   getSession(): AuthSession | null {
     const session = this.getStoredSession();
     if (!session) return null;
-    if (session.expiresAt && Date.now() >= new Date(session.expiresAt).getTime()) return null;
+    if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.now() >= Math.min(deadline(session.expiresAt), deadline(session.sessionExpiresAt))) return null;
     return session;
   }
 
   clearSession(): void {
-    if (typeof window !== 'undefined') window.localStorage.removeItem(this.storageKey);
+    if (typeof window !== 'undefined') { window.localStorage.removeItem(this.storageKey); window.localStorage.removeItem(ACTIVITY_STORAGE_KEY); }
     this.termsAcceptance.clear();
     this.activeChallenge = null;
   }
 
-  private getStoredSession(): AuthSession | null {
+  getStoredSession(): AuthSession | null {
     if (typeof window === 'undefined') return null;
     try {
       const raw = window.localStorage.getItem(this.storageKey);
@@ -180,7 +193,7 @@ export class HttpAuthRepository implements AuthRepository {
       refreshToken: data.refreshToken,
       tokenType: data.tokenType ?? 'Bearer',
       expiresIn: data.expiresIn,
-      expiresAt: data.expiresAtUtc,
+      expiresAt: Number.isFinite(Date.parse(data.expiresAtUtc)) ? data.expiresAtUtc : this.jwtExpiration(data.accessToken) || new Date(Date.now() + (Number.isFinite(data.expiresIn) ? Math.max(0,data.expiresIn) : 0) * 1000).toISOString(),
       sessionExpiresAt: data.sessionExpiresAtUtc ?? null,
       sid: data.sid ?? null
     };
