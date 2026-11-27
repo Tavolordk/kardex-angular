@@ -1,0 +1,26 @@
+dialog {
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid #d4dce6;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: #243040;
+  box-shadow: 0 20px 60px #19222e38;
+  font: inherit;
+}
+dialog::backdrop { background: rgb(24 33 44 / 52%); }
+h2 { margin: 0; font-size: 1.35rem; }
+p { line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+button {
+  min-height: 2.75rem; max-width: 100%; padding: .65rem 1.1rem;
+  font: inherit; font-weight: 600; border: 1px solid #bac6d5;
+  background: white; color: #41536a; border-radius: .75rem; cursor: pointer;
+}
+.primary { color: white; border-color: transparent; background: linear-gradient(115deg,#4c5c70,#61748b); }
+button:focus-visible { outline: 3px solid #486d94; outline-offset: 2px; }
+@media (max-width: 30rem) { footer { flex-direction: column; } }

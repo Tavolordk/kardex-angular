@@ -166,3 +166,7 @@ h1 {
     max-width: clamp(140px, 13vw, 220px);
   }
 }
+.icon-button { width:2.75rem; height:2.75rem; }
+@media(max-width:480px) {
+  .institutional-header { grid-template-columns:minmax(4rem,5.875rem) minmax(0,1fr) 2.75rem; }
+}

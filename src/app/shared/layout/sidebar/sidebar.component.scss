@@ -196,3 +196,10 @@ nav {
 .menu-item--disabled { cursor: not-allowed; opacity: .72; }
 .menu-item--disabled:hover { background: transparent; }
 .sidebar nav { min-height: 0; overflow-y: auto; }
+
+
+.sidebar-title button { width:2.75rem; height:2.75rem; }
+.sidebar:not(.sidebar--closed) .menu-copy strong,.sidebar:not(.sidebar--closed) .menu-copy small { white-space:normal; line-height:1.4; }
+@media (min-width:901px) { .sidebar.sidebar--closed { width:4rem; flex-basis:4rem; } }
+@media (max-width:900px) { .sidebar--closed { visibility:hidden; } }
+

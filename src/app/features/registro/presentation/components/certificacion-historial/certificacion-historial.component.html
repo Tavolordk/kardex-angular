@@ -13,7 +13,7 @@
   <div class="history-list">
     @for(record of standards(); track record.id) {
       <article class="history-entry standard-entry">
-        <div class="certification-copy"><strong>{{record.standard}}</strong><span>Fecha de acreditación: {{record.accreditationDate}}</span></div>
+        <div class="certification-copy"><strong>{{captura.etiqueta('estandarCompetencia',record.standard)}}</strong><span>Fecha de acreditación: {{record.accreditationDate}}</span></div>
         <button type="button" class="view-details" aria-label="Ver detalle del estándar" (click)="viewDetails(record)">Ver</button>
         <button type="button" class="view-details" (click)="editStandard(record)">Editar</button>
         <button type="button" class="view-details" (click)="deleteStandard(record)">Eliminar</button>
@@ -26,7 +26,7 @@
     <div class="certification-modal__content">
       <div class="certification-modal__heading"><div><h3>{{editingId() === null ? 'Agregar' : 'Editar'}} estándar de competencia</h3><p>Registre el estándar de competencia acreditado y su fecha de acreditación.</p></div><button type="button" class="close-modal" aria-label="Cerrar" (click)="closeAdd()">×</button></div>
       <form id="standard-form" class="certification-form" (submit)="$event.preventDefault(); saveStandard()">
-        <label class="field required"><span>Estándar de competencia</span><input [value]="standardName()" (input)="standardName.set($any($event.target).value)" maxlength="180" required /></label>
+        <label class="field required"><span>Estándar de competencia</span><select [value]="standardName()" (change)="standardName.set($any($event.target).value)" required [disabled]="!captura.opciones('estandarCompetencia').length"><option value="">{{ captura.opciones('estandarCompetencia').length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>@for (item of captura.opciones('estandarCompetencia'); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }</select></label>
         <label class="field required"><span>Fecha de acreditación</span><input type="date" [value]="accreditationDate()" (input)="accreditationDate.set($any($event.target).value)" required /></label>
       </form>
       @if(formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
@@ -36,6 +36,6 @@
 }
 @if(selectedRecord(); as record) {
   <div class="details-backdrop" (click)="closeDetails()"><section class="details-card" role="dialog" aria-modal="true" aria-label="Detalle de estándar de competencia" (click)="$event.stopPropagation()">
-    <button class="close-modal" type="button" aria-label="Cerrar" (click)="closeDetails()">×</button><h3>Estándar de competencia</h3><p><strong>Estándar:</strong> {{record.standard}}</p><p><strong>Fecha de acreditación:</strong> {{record.accreditationDate}}</p>
+    <button class="close-modal" type="button" aria-label="Cerrar" (click)="closeDetails()">×</button><h3>Estándar de competencia</h3><p><strong>Estándar:</strong> {{captura.etiqueta('estandarCompetencia',record.standard)}}</p><p><strong>Fecha de acreditación:</strong> {{record.accreditationDate}}</p>
   </section></div>
 }

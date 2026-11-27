@@ -14,7 +14,7 @@
         [attr.aria-expanded]="sidebarOpen()" (click)="toggleSidebar()">
         <span></span><span></span><span></span>
       </button>
-      <app-section-header title="Menú navegación" subtitle="Indicadores generales y accesos inteligentes del sistema" [showBadges]="false" />
+      <app-section-header title="Apartados del expediente" subtitle="Selecciona un apartado para capturar o consultar información." [showBadges]="false" />
       <div class="menu-content">
         @if (selectedCurp) {
           <div class="menu-selected-profile" role="status">
@@ -29,11 +29,22 @@
             <button type="button" aria-label="Cerrar confirmación" (click)="completedMessage.set('')">×</button>
           </div>
         }
-        @if (draftError()) { <p class="menu-draft-alert" role="alert">{{ draftError() }}. Los datos locales no se han eliminado.</p> }
+        @if (draftError()) { <p class="menu-draft-alert" role="alert">{{ draftError() }} Los datos locales no se han eliminado.</p> }
+        @if (incidencias().length) {
+          <section class="menu-validation-list" aria-label="Correcciones requeridas">
+            <h2>Correcciones requeridas ({{ incidencias().length }})</h2>
+            @for (item of incidencias(); track $index) {
+              <div class="menu-validation-row">
+                <div><strong>{{ titulosCorreccion[item.seccion] }}</strong><p>{{ item.campo }}: {{ item.mensaje }}</p></div>
+                <button type="button" [disabled]="savingFinal()" (click)="corregir(item)">Ir a corregir</button>
+              </div>
+            }
+          </section>
+        }
         @if (borradorId()) {
           <div class="menu-draft-toolbar" role="status">
             <span>Borrador del servidor #{{ borradorId() }}</span>
-            <button type="button" [disabled]="deletingDraft()" (click)="discardDraft()">{{ deletingDraft() ? 'Eliminando...' : 'Descartar borrador' }}</button>
+            <button type="button" [disabled]="deletingDraft() || savingFinal()" (click)="discardDraft()">{{ deletingDraft() ? 'Eliminando...' : 'Descartar borrador' }}</button>
           </div>
         }
         <section class="menu-grid" aria-label="Secciones del expediente policial">
@@ -43,15 +54,18 @@
               <p class="menu-card__description">{{ card.description }}</p>
               <div class="menu-card__progress">
                 <div class="menu-card__progress-info">
-                  <strong>Progreso</strong>
+                  <strong>Avance de captura</strong>
                   <span>{{ percent(card.section) }}%</span>
                 </div>
                 <div class="menu-card__track" role="progressbar"
-                  [attr.aria-label]="'Progreso de ' + card.title"
+                  [attr.aria-label]="'Avance de captura de ' + card.title"
                   aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent(card.section)">
                   <span [style.width.%]="percent(card.section)"></span>
                 </div>
               </div>
+              @if (isRejected(card.section)) {
+                <p class="menu-card__validation" role="status">Pendiente de validación. Revisa el mensaje de guardado.</p>
+              }
               <div class="menu-card__footer">
                 @if (card.section; as section) {
                   <a class="menu-card__button" [routerLink]="card.newModule ? ['/modulo', section] : ['/registro']" [queryParams]="card.newModule ? {} : { seccion: section }">
@@ -67,6 +81,11 @@
             </article>
           }
         </section>
+        <div class="menu-draft-toolbar">
+          <button type="button" [disabled]="draftLoading() || deletingDraft() || savingFinal() || finalSaved()" (click)="guardarKardex()">{{ savingFinal() ? 'Guardando Kardex...' : 'Guardar Kardex definitivo' }}</button>
+          @if (savingFinal()) { <span role="status" aria-live="polite">{{ finalStage() }}</span> }
+        </div>
+
       </div>
     </main>
   </div>

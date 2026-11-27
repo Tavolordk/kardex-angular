@@ -109,3 +109,23 @@ p, small, label, .flow-result__info, .flow-person-summary { overflow-wrap: anywh
 
 /* Contenedor de Administración: márgenes inferiores reservados al pie institucional. */
 .usuarios-shell { padding-bottom: 65px; }
+
+/* Los controles con texto crecen cuando cambia el ancho o el tamaño de letra. */
+app-root :is(.section-actions,.section-completion__actions,.flow-actions,.usuarios-actions,.usuarios-modal-footer,.card-actions) {
+  flex-wrap:wrap;
+  gap:.625rem;
+}
+app-root :is(.section-actions button,.flow-button,.usuarios-primary-button,.usuarios-danger-button,.save-button,.primary-action,.secondary-action,.continue-button,.resend-button,.figma-add-button,.section-completion__actions button) {
+  min-height:2.75rem;
+  height:auto;
+  max-width:100%;
+  padding:.65em 1em;
+  font-size:.9375rem;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:break-word;
+}
+app-root :is(.usuarios-icon-button,.usuarios-close,.mobile-menu-trigger,.menu-mobile-toggle,.usuarios-mobile-toggle,.exp-mobile) {
+  min-width:2.75rem;
+  min-height:2.75rem;
+}

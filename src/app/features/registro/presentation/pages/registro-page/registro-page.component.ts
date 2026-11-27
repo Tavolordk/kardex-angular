@@ -143,6 +143,10 @@ export class RegistroPageComponent implements OnInit {
     origenCaptura: ['Expediente de ingreso', Validators.required],
     biometrico: ['si' as 'si' | 'no', Validators.required],
     photoDataUrl: [''],
+    rutaFoto: [''],
+    rutaLicencia: [''],
+    inicioLicencia: [''],
+    finLicencia: [''],
     photoName: ['']
   });
 
@@ -287,6 +291,13 @@ export class RegistroPageComponent implements OnInit {
       const pending = this.sectionProgress().findIndex(item => item.percentage < 100);
       if (pending > 0) this.facade.setStep(this.steps[pending].key);
     }
+    const grupoCorreccion = this.activatedRoute.snapshot.queryParamMap.get('grupo');
+    if (this.activeSection() === 'datos') {
+      const paso = this.steps.find(x=>x.key===grupoCorreccion);
+      if (paso) this.facade.setStep(paso.key);
+    }
+    const avisoCorreccion = typeof history !== 'undefined' ? history.state?.kardexValidacion : null;
+    if (typeof avisoCorreccion === 'string') this.navigationError.set(avisoCorreccion);
     // Los paneles que antes leían localStorage en su constructor se crean DESPUÉS del GET.
     this.draftReady.set(true);
   }
@@ -355,7 +366,7 @@ export class RegistroPageComponent implements OnInit {
     }
     if (!this.validateCurrentStep()) return;
     await this.saveDraft();
-    if (this.facade.saveState() !== 'saved') {
+    if (!['saved','local'].includes(this.facade.saveState())) {
       this.navigationError.set('No se pudo guardar el avance. Inténtelo de nuevo antes de continuar.');
       return;
     }
@@ -382,7 +393,7 @@ export class RegistroPageComponent implements OnInit {
         }
       }
       await this.saveDraft();
-      if (this.facade.saveState() !== 'saved') {
+      if (!['saved','local'].includes(this.facade.saveState())) {
         this.navigationError.set('No fue posible guardar Datos personales. Vuelva a intentarlo.');
         return;
       }
@@ -401,7 +412,7 @@ export class RegistroPageComponent implements OnInit {
     }
     if (section !== 'datos') {
       await this.saveDraft();
-      if (this.facade.saveState() !== 'saved') {
+      if (!['saved','local'].includes(this.facade.saveState())) {
         this.navigationError.set('El apartado está completo, pero el servidor no confirmó el guardado. Inténtelo nuevamente.');
         return;
       }
@@ -446,7 +457,7 @@ export class RegistroPageComponent implements OnInit {
     if (this.facade.isSaving()) return;
     if (['datos', 'reclutamiento', 'condiciones-laborales'].includes(this.activeSection()) && !this.sectionFinished()) {
       await this.saveDraft();
-      if (this.facade.saveState() !== 'saved') {
+      if (!['saved','local'].includes(this.facade.saveState())) {
         this.navigationError.set('No fue posible guardar el borrador. Inténtelo nuevamente antes de salir.');
         return;
       }
@@ -478,7 +489,7 @@ export class RegistroPageComponent implements OnInit {
     );
 
     const section = this.activeSection() === 'reclutamiento' ? 'reclutamientoSeleccion'
-      : this.activeSection() === 'condiciones-laborales' ? 'condicionesLaborales' : 'datosPersonales';
+      : this.activeSection() === 'condiciones-laborales' ? 'condicionesLaborales' : this.activeSection() === 'certificacion-individual' ? 'certificacionIndividual' : 'datosPersonales';
     await this.facade.saveDraft(this.form.getRawValue() as RegistroDraft, section);
   }
 
@@ -512,12 +523,12 @@ export class RegistroPageComponent implements OnInit {
     }
 
     const reader = new FileReader();
-    reader.onload = () => this.form.patchValue({ photoDataUrl: String(reader.result ?? ''), photoName: file.name });
+    reader.onload = () => this.form.patchValue({ photoDataUrl: String(reader.result ?? ''), rutaFoto: '', photoName: file.name });
     reader.readAsDataURL(file);
   }
 
   removePhoto(): void {
-    this.form.patchValue({ photoDataUrl: '', photoName: '' });
+    this.form.patchValue({ photoDataUrl: '', rutaFoto: '', photoName: '' });
     this.photoError.set('');
   }
 

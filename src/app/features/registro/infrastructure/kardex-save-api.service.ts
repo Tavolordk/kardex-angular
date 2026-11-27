@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { GetCurrentSessionUseCase } from '../../auth/application/get-current-session.use-case';
+import type { KardexFinal } from './kardex-final-values';
 import { CedulaPayload } from './cedula-borrador.mapper';
 
 interface ApiResponse<T> { success: boolean; message?: string | null; data?: T | null; errors?: string[] | null; }
@@ -35,7 +36,7 @@ export class KardexSaveApiService {
     return new HttpHeaders({ Authorization: `Bearer ${token}` });
   }
   private unwrap<T>(result: ApiResponse<T>, fallback: string): T {
-    if (!result?.success || !result.data) throw new Error(result?.message || result?.errors?.join(' · ') || fallback);
+    if (!result?.success || !result.data) throw new Error([result?.message,...(result?.errors ?? [])].filter(Boolean).join(' · ') || fallback);
     return result.data;
   }
   async save(seccion: string, cedula: CedulaPayload): Promise<BorradorResponse> {
@@ -55,9 +56,21 @@ export class KardexSaveApiService {
       return data;
     } catch (error) { throw this.message(error, 'No fue posible guardar el borrador en el servidor.'); }
   }
+  async guardarDefinitivo(cedula: KardexFinal) {
+    const id = this.idBorrador;
+    if (id && !this.knownRemoteState) throw new Error('Recupera el borrador antes de guardar.');
+    if (Number(this.session.execute()?.userId) !== cedula.idUsuario) throw new Error('La sesión cambió. Vuelve a iniciar sesión.');
+    try {
+      const result = await firstValueFrom(this.http.post<ApiResponse<{ idCedula?: number; folio?: string }>>(
+        '/api/save/End/cedula-completa', cedula, { headers: this.headers() }
+      ));
+      return this.unwrap(result, 'El servicio no confirmó el guardado de la cédula.');
+    } catch (error) { throw this.message(error, 'No fue posible guardar el Kardex.'); }
+  }
+
   async get(): Promise<BorradorRecuperado | null> {
     const id = this.idBorrador;
-    if (!id) { this.knownRemoteState = true; return null; }
+    if (!id) { this.lastCedula = null; this.knownRemoteState = true; return null; }
     try {
       const result = await firstValueFrom(this.http.get<ApiResponse<BorradorRecuperado>>(`${this.url}/${id}`, { headers: this.headers() }));
       const data = this.unwrap(result, 'No se pudo recuperar el borrador.');
@@ -89,12 +102,30 @@ export class KardexSaveApiService {
   }
   private message(error: unknown, fallback: string): Error {
     if (error instanceof HttpErrorResponse) {
-      const data = error.error as Partial<ApiResponse<unknown>> | string | null;
-      if (error.status === 401) return new Error('Tu sesión no está autorizada para guardar o recuperar borradores. Inicia sesión de nuevo.');
+      if (error.status === 401) return new Error('Tu sesión no está autorizada. Inicia sesión de nuevo.');
       if (error.status === 0) return new Error('No hay conexión con KardexSaveApi. El avance permanece guardado localmente.');
-      if (typeof data === 'string' && data.length < 250) return new Error(data);
-      if (data && typeof data === 'object') return new Error(data.message || data.errors?.join(' · ') || fallback);
-      return new Error(fallback);
+      const body = error.error;
+      const details: string[] = [];
+      const append = (value: unknown, field = '') => {
+        if (typeof value === 'string' && value.trim() && !value.trimStart().startsWith('<')) {
+          details.push(field ? field + ': ' + value.trim() : value.trim());
+        }
+      };
+      if (typeof body === 'string') append(body);
+      if (body && typeof body === 'object') {
+        append(body.message);
+        append(body.detail);
+        if (Array.isArray(body.errors)) body.errors.forEach((item: unknown) => append(item));
+        else if (body.errors && typeof body.errors === 'object') {
+          for (const [field, messages] of Object.entries(body.errors)) {
+            for (const message of Array.isArray(messages) ? messages : [messages]) append(message, field);
+          }
+        }
+        if (!details.length) append(body.title);
+      }
+      const trace = body?.traceId || error.headers.get('x-correlation-id') || error.headers.get('x-request-id');
+      const detail = details.join(' · ') || 'El servidor no proporcionó detalles del error.';
+      return new Error(fallback + ' HTTP ' + error.status + '. ' + detail + (trace ? ' Referencia: ' + trace : ''));
     }
     return error instanceof Error ? error : new Error(fallback);
   }

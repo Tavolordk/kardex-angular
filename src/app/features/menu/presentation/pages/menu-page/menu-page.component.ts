@@ -1,3 +1,4 @@
+import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ASSETS } from '../../../../../core/constants/assets';
@@ -11,6 +12,12 @@ import { RegistroDraft } from '../../../../registro/domain/models/registro.model
 import { HttpRegistroRepository } from '../../../../registro/infrastructure/http-registro.repository';
 import { MODULOS, ModuloKey } from '../../../../expediente/domain/modulos.config';
 import { KardexSaveApiService } from '../../../../registro/infrastructure/kardex-save-api.service';
+
+import { buildKardexFinal } from '../../../../registro/infrastructure/kardex-final.mapper';
+import { LocalStorageRegistroRepository } from '../../../../registro/infrastructure/local-storage-registro.repository';
+import { CatalogosService } from '../../../../catalogos/infrastructure/catalogos.service';
+
+import { validarKardexDefinitivo, incidenciasDeMensaje, TITULOS_CORRECCION, IncidenciaKardex } from '../../../../registro/infrastructure/kardex-final-validation';
 
 type RegistrationSection = 'datos' | 'reclutamiento' | 'condiciones-laborales' | 'control-confianza' | 'certificacion-individual' | ModuloKey;
 
@@ -40,6 +47,7 @@ const REQUIRED: readonly (readonly (keyof RegistroDraft)[])[] = [
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MenuPageComponent implements OnInit {
+  private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly sessionUseCase = inject(GetCurrentSessionUseCase);
@@ -56,6 +64,19 @@ export class MenuPageComponent implements OnInit {
   readonly borradorId = signal<number | null>(null);
   readonly selectedCurp = this.flow.selectedCurp();
   readonly draftError = signal('');
+  readonly rejectedSections = signal<RegistrationSection[]>([]);
+  readonly incidencias = signal<IncidenciaKardex[]>([]);
+  readonly titulosCorreccion = TITULOS_CORRECCION;
+  private mostrarIncidencias(items: IncidenciaKardex[]): void {
+    this.incidencias.set(items);
+    this.rejectedSections.set([...new Set(items.map(x=>x.seccion))]);
+  }
+  async corregir(item: IncidenciaKardex): Promise<void> {
+    const card = this.menuCards.find(c=>c.section===item.seccion);
+    const related = this.incidencias().filter(x=>x.seccion===item.seccion && x.grupo===item.grupo);
+    const mensaje = (related.length?related:[item]).map(x=>x.campo+': '+x.mensaje).join(' · ');
+    await this.router.navigate(card?.newModule?['/modulo',item.seccion]:['/registro'], {queryParams: card?.newModule?{grupo:item.grupo}:{seccion:item.seccion,grupo:item.grupo},state:{kardexValidacion:mensaje}});
+  }
   readonly draftLoading = signal(true);
   readonly deletingDraft = signal(false);
   readonly menuCards: readonly MenuCard[] = [
@@ -88,9 +109,67 @@ export class MenuPageComponent implements OnInit {
     }
   }
 
+  private readonly catalogos = inject(CatalogosService);
+  private readonly local = inject(LocalStorageRegistroRepository);
+  readonly savingFinal = signal(false);
+  readonly finalStage = signal('');
+  readonly finalSaved = signal(false);
+  async guardarKardex(): Promise<void> {
+    if (this.draftLoading() || this.deletingDraft() || this.savingFinal() || this.finalSaved()) return;
+    this.savingFinal.set(true);
+    this.finalStage.set('Recuperando captura local…');
+    this.rejectedSections.set([]);
+    this.incidencias.set([]);
+    this.draftError.set('');
+    this.completedMessage.set('');
+    try {
+      const draft = await this.local.loadDraft();
+      if (!draft || !this.session) throw new Error('Primero guarda los datos personales del expediente.');
+      if (this.selectedCurp && this.selectedCurp !== draft.curp.trim().toUpperCase()) throw new Error('La CURP seleccionada difiere de la del borrador.');
+      const pendientes: string[] = [];
+      const avisosAdaptacion: string[] = [];
+      const erroresPreparacion: string[] = [];
+      this.finalStage.set('Preparando JSON y validando catálogos…');
+      const body = await buildKardexFinal(draft, this.session.userId, this.catalogos, pendientes, { borrador: this.borradorApi.cedulaAnterior, avisos: avisosAdaptacion, erroresPreparacion });
+      const faltantes = [...erroresPreparacion.flatMap(incidenciasDeMensaje), ...validarKardexDefinitivo(body)];
+      if (faltantes.length || erroresPreparacion.length) {
+        this.mostrarIncidencias(faltantes);
+        this.draftError.set(['Corrige las incidencias antes de guardar. No se ha enviado ninguna sección al servidor.', ...erroresPreparacion.filter(e=>!incidenciasDeMensaje(e).length)].join(' · '));
+        const destinos = new Set(faltantes.map(x=>x.seccion+'/'+x.grupo));
+        if (destinos.size===1 && !erroresPreparacion.some(e=>!incidenciasDeMensaje(e).length)) await this.corregir(faltantes[0]);
+        return;
+      }
+      const aviso = pendientes.length ? 'Archivos pendientes de carga: ' + pendientes.join(', ') + '.' : '';
+      const confirmaciones = [
+        aviso ? aviso + '\nNo se enviarán los adjuntos pendientes al guardado definitivo. Se conservarán en el borrador local. Úsalo solo para pruebas o cuando se autorice guardar sin el adjunto.' : '',
+        ...new Set(avisosAdaptacion)
+      ].filter(Boolean);
+      // Una única confirmación evita cerrar y reutilizar el mismo diálogo
+      // dentro del mismo ciclo de renderizado de Angular.
+      if (confirmaciones.length) {
+        this.finalStage.set('Esperando confirmación para guardar…');
+        if (!(await this.confirmation.ask('Confirmar guardado definitivo', confirmaciones.join('\n\n'), 'Confirmar y guardar'))) return;
+      }
+      this.finalStage.set('Enviando Kardex al backend…');
+      const result = await this.borradorApi.guardarDefinitivo(body);
+      this.finalSaved.set(true);
+      const folio = result.folio || result.idCedula;
+      const confirmacion = folio ? 'Kardex guardado. Identificador: '+folio : 'Kardex guardado.';
+      this.completedMessage.set([confirmacion,aviso].filter(Boolean).join(' '));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'No fue posible guardar el Kardex.';
+      this.draftError.set(message);
+      const items = incidenciasDeMensaje(message);
+      this.mostrarIncidencias(items);
+      // Una falla del servidor puede implicar persistencia parcial: conservar el aviso en menú,
+      // sin reintentos automáticos ni ocultar el mensaje original.
+      if (!/HTTP|fall[oó] la (?:parte|secci[oó]n)|partes guardadas/i.test(message) && items.length && new Set(items.map(x=>x.seccion+'/'+x.grupo)).size===1) await this.corregir(items[0]);
+    } finally { this.savingFinal.set(false); this.finalStage.set(''); }
+  }
+
   async discardDraft(): Promise<void> {
     if (this.deletingDraft() || !this.borradorId()) return;
-    if (!window.confirm('¿Eliminar definitivamente el borrador del servidor y los datos locales capturados? Esta acción no se puede deshacer.')) return;
+    if (!(await this.confirmation.ask('Confirmar eliminación', '¿Eliminar definitivamente el borrador del servidor y los datos locales capturados? Esta acción no se puede deshacer.', 'Eliminar'))) return;
     this.deletingDraft.set(true);
     this.draftError.set('');
     try {
@@ -100,6 +179,8 @@ export class MenuPageComponent implements OnInit {
       for (const key of Object.keys(localStorage)) if (key.startsWith('kardex.demo.laboral.') || key.startsWith(scope)) localStorage.removeItem(key);
       for (const key of Object.keys(sessionStorage)) if (key.startsWith(scope)) sessionStorage.removeItem(key);
       this.borradorId.set(null);
+      this.rejectedSections.set([]);
+      this.incidencias.set([]);
       this.flow.clear();
       this.completedMessage.set('Borrador eliminado correctamente.');
       this.readProgress();
@@ -127,8 +208,9 @@ export class MenuPageComponent implements OnInit {
     });
     const processes = this.readJSON('kardex.demo.reclutamiento.v2');
     const laboral = (key: string) => this.readJSON('kardex.demo.laboral.' + key);
+    const adscripciones = laboral('adscripciones');
     const laboralRequired = [
-      this.filled(laboral('adscripciones')),
+      Array.isArray(adscripciones) && adscripciones.length > 0 && adscripciones.every(a => !!a?.fechaInicioAdscripcion),
       this.filled(laboral('regimen')),
       this.filled(laboral('situacion')),
       this.filled(laboral('fechaCargo')),
@@ -164,6 +246,8 @@ export class MenuPageComponent implements OnInit {
       salud: moduleProgress('salud')
     });
   }
+
+  isRejected(key: RegistrationSection | undefined): boolean { return !!key && this.rejectedSections().includes(key); }
 
   percent(key: RegistrationSection | undefined): number { return key ? this.percentages()[key] ?? 0 : 0; }
 

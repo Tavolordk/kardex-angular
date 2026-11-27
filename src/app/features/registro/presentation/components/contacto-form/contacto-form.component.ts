@@ -1,3 +1,5 @@
+import { valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
+import { catalogoLocal } from '../../../../catalogos/domain/models/catalogos-locales';
 import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } from '@angular/core';
 import { CatalogoOption } from '../../../../catalogos/domain/models/catalogo.model';
 import { CatalogosService } from '../../../../catalogos/infrastructure/catalogos.service';
@@ -23,16 +25,10 @@ export class ContactoFormComponent implements OnInit {
       if (!options.length) throw new Error('Catálogo de parentesco vacío');
       this.parentescos.set(options);
     } catch {
-      // Compatibilidad: no impedir que el usuario capture datos si falla la API.
-      this.parentescos.set(['Madre', 'Padre', 'Esposo(a)', 'Hermano(a)', 'Hijo(a)', 'Familiar', 'Tía', 'Tío', 'Otro']
-        .map(label => ({ label, value: label, raw: label })));
+      this.parentescos.set(catalogoLocal('parentesco').map(row => ({id:row.id,label:row.descripcion,value:row.descripcion,raw:row})));
     }
-  }
-
-  // Permite seguir editando contactos guardados antes del cambio de catálogo.
-  parentescoNoCatalogado(): string | null {
-    const value = this.contactForm.controls.parentesco.value;
-    return value && !this.parentescos().some(option => option.value === value) ? value : null;
+    const control = this.contactForm.controls.parentesco;
+    control.setValue(valorCatalogoVigente(this.parentescos(), control.value));
   }
 
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -44,6 +40,7 @@ export class ContactoFormComponent implements OnInit {
 
   readonly contactForm = this.fb.group({
     nombre: ['', Validators.required],
+    apPaterno: [''], apMaterno: [''],
     telefono: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
     parentesco: ['', Validators.required]
   });
@@ -79,6 +76,16 @@ export class ContactoFormComponent implements OnInit {
     this.cancelPrimaryEdit();
   }
 
+  makePrimary(index: number): void {
+    const contacts = [...this.primaryContacts()];
+    const [selected] = contacts.splice(index,1);
+    if (!selected) return;
+    const control = this.form().get('contactos');
+    control?.setValue([selected,...contacts]);
+    control?.markAsDirty();
+    this.cancelPrimaryEdit();
+  }
+
   editPrimaryContact(index: number): void {
     const contact = this.primaryContacts()[index];
     if (!contact) return;
@@ -108,13 +115,15 @@ export class ContactoFormComponent implements OnInit {
     const contact = this.contacts()[index];
     if (!contact) return;
     this.editingIndex.set(index);
-    this.contactForm.reset({ nombre: contact.nombre, telefono: contact.telefono, parentesco: contact.parentesco });
+    this.contactForm.reset({ nombre: contact.nombre, apPaterno:contact.apPaterno ?? '', apMaterno:contact.apMaterno ?? '', telefono: contact.telefono, parentesco: valorCatalogoVigente(this.parentescos(), contact.parentesco) });
     this.modalOpen.set(true);
   }
 
   closeModal(): void { this.modalOpen.set(false); this.editingIndex.set(null); }
 
   saveContact(): void {
+    const parentesco = this.contactForm.controls.parentesco;
+    parentesco.setValue(valorCatalogoVigente(this.parentescos(), parentesco.value));
     if (this.contactForm.invalid) { this.contactForm.markAllAsTouched(); return; }
     const value = this.contactForm.getRawValue();
     const current = [...this.contacts()];

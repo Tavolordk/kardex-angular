@@ -14,7 +14,7 @@
       @for (contact of primaryContacts(); track contact.id; let i = $index) {
         <article class="registered-card">
           <div class="registered-copy"><strong>{{ contact.telefono }}</strong><span>{{ contact.correo }}</span></div>
-          <div class="card-actions-inline"><button type="button" (click)="editPrimaryContact(i)">Editar</button><button type="button" class="danger" (click)="deletePrimaryContact(i)">Quitar</button></div>
+          <div class="card-actions-inline">@if (i === 0) { <span>Principal</span> } @else { <button type="button" (click)="makePrimary(i)">Hacer principal</button> }<button type="button" (click)="editPrimaryContact(i)">Editar</button><button type="button" class="danger" (click)="deletePrimaryContact(i)">Quitar</button></div>
         </article>
       } @empty { <p class="empty-copy">Aún no hay contactos registrados.</p> }
     </div>
@@ -40,14 +40,13 @@
       <div class="contact-modal__content">
         <header class="contact-modal__header"><h3 id="contact-modal-title">{{ editingIndex() === null ? 'Agregar contacto de emergencia' : 'Editar contacto de emergencia' }}</h3><button type="button" class="close-modal" aria-label="Cerrar" (click)="closeModal()">×</button></header>
         <div class="modal-fields" [formGroup]="contactForm">
-          <label class="field required"><span>Nombre contacto de emergencia</span><input appInputCase formControlName="nombre" placeholder="Nombre completo" /></label>
+          <label class="field required"><span>Nombre contacto de emergencia</span><input appInputCase formControlName="nombre" placeholder="Nombre(s)" /></label>
+          <label class="field">Primer apellido<input appInputCase formControlName="apPaterno" /></label>
+          <label class="field">Segundo apellido<input appInputCase formControlName="apMaterno" /></label>
           <label class="field required"><span>Teléfono del contacto de emergencia</span><input appInputCase formControlName="telefono" inputmode="numeric" maxlength="10" placeholder="Ej. 5598765432" /></label>
           <label class="field required"><span>Parentesco</span><select formControlName="parentesco"><option value="">Seleccione...</option>
             @for (item of parentescos(); track item.value) {
               <option [value]="item.value">{{ item.label }}</option>
-            }
-            @if (parentescoNoCatalogado(); as value) {
-              <option [value]="value">{{ value }}</option>
             }
           </select></label>
         </div>

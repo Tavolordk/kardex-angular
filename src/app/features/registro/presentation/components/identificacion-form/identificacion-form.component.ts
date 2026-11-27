@@ -1,3 +1,4 @@
+import { claveOpcion, opcionSeleccionada, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -28,6 +29,7 @@ export class IdentificacionFormComponent implements OnInit {
   readonly paises = signal<CatalogoOption[]>([]);
   readonly estadosCiviles = signal<CatalogoOption[]>([]);
   readonly vulnerabilidades = signal<CatalogoOption[]>([]);
+  readonly claveOpcion = claveOpcion;
   readonly nacionalidadesRnpsp = signal<CatalogoOption[]>([]);
   readonly tiposSangre = signal<CatalogoOption[]>([]);
   readonly factoresSangre = signal<CatalogoOption[]>([]);
@@ -98,6 +100,13 @@ export class IdentificacionFormComponent implements OnInit {
     }
   }
 
+  private verificarSeleccion(key: string, options: CatalogoOption[]): void {
+    const control = this.form().get(key);
+    if (!control) return;
+    const valor = valorCatalogoVigente(options, control.value);
+    if (control.value !== valor) control.setValue(valor, {emitEvent:false});
+  }
+
   private async loadCatalogos(): Promise<void> {
     this.catalogError.set('');
     const results = await Promise.allSettled([
@@ -106,21 +115,32 @@ export class IdentificacionFormComponent implements OnInit {
       this.catalogos.pais(),
       this.catalogos.estadoCivil(),
       this.catalogos.tipoVulnerabilidad(),
-      this.catalogos.preferirNuevo('nacionalidad', 1),
+      this.catalogos.nacionalidadesCaptura(),
       this.catalogos.preferirNuevo('tipo-sangre', 2),
       this.catalogos.factoresSangreRnpsp(),
       this.catalogos.entidadesGeograficas(String(this.form().get('entidadNacimiento')?.value || ''))
     ]);
 
-    if (results[0].status === 'fulfilled') this.sexos.set(results[0].value);
-    if (results[1].status === 'fulfilled') this.identidadesGenero.set(results[1].value);
-    if (results[2].status === 'fulfilled') this.paises.set(results[2].value);
+    if (results[0].status === 'fulfilled') { this.sexos.set(results[0].value); this.verificarSeleccion('sexo', results[0].value); }
+    if (results[1].status === 'fulfilled') { this.identidadesGenero.set(results[1].value); this.verificarSeleccion('identidadGenero', results[1].value); }
+    if (results[2].status === 'fulfilled') { this.paises.set(results[2].value); this.verificarSeleccion('nacionalidad', results[2].value); }
     this.onCountryChange();
-    if (results[3].status === 'fulfilled') this.estadosCiviles.set(results[3].value);
+    if (results[3].status === 'fulfilled') { this.estadosCiviles.set(results[3].value); this.verificarSeleccion('estadoCivil', results[3].value); }
     if (results[4].status === 'fulfilled') this.vulnerabilidades.set(results[4].value);
-    if (results[5].status === 'fulfilled') this.nacionalidadesRnpsp.set(results[5].value);
-    if (results[6].status === 'fulfilled') this.tiposSangre.set(results[6].value);
-    if (results[7].status === 'fulfilled') this.factoresSangre.set(results[7].value);
+    if (results[5].status === 'fulfilled') {
+      const opciones = results[5].value;
+      this.nacionalidadesRnpsp.set(opciones);
+      const control = this.form().get('nacionalidadRnpsp');
+      const seleccion = opcionSeleccionada(opciones, String(control?.value ?? ''));
+      // Solo se conserva una selección que exista en el catálogo vigente.
+      // Un valor obsoleto vuelve a «Seleccione...»; no se asigna otra nacionalidad automáticamente.
+      const valorVigente = seleccion ? claveOpcion(seleccion) : '';
+      if (control && control.value !== valorVigente) {
+        control.setValue(valorVigente);
+      }
+    }
+    if (results[6].status === 'fulfilled') { this.tiposSangre.set(results[6].value); this.verificarSeleccion('tipoSangre', results[6].value); }
+    if (results[7].status === 'fulfilled') { this.factoresSangre.set(results[7].value); this.verificarSeleccion('factorSangre', results[7].value); }
     if (results[8].status === 'fulfilled') {
       this.entidades.set(results[8].value.opciones);
       this.fuenteGeografica = results[8].value.fuente;
@@ -181,7 +201,7 @@ export class IdentificacionFormComponent implements OnInit {
 
     const reader = new FileReader();
     reader.onload = () => this.form().patchValue({
-      documentoLicenciaNombre: file.name,
+      rutaLicencia: '', documentoLicenciaNombre: file.name,
       documentoLicenciaDataUrl: String(reader.result ?? '')
     });
     reader.readAsDataURL(file);

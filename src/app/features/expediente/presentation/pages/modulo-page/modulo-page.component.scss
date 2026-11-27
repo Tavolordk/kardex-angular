@@ -111,3 +111,35 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:1199px) { .exp-columns { grid-template-columns:minmax(0,1fr); gap:15px; } .exp-help { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:900px) { .exp-columns { padding:18px 15px 35px; } .exp-card { border-radius:18px; } .exp-tabs { overflow-x:auto; } }
 @media(max-width:620px) { .exp-help { grid-template-columns:1fr; } .exp-form-grid, .exp-form-grid--wide { grid-template-columns:1fr; } .exp-card-content { padding:16px; } .exp-modal { width:100%; padding:18px 14px; max-height:calc(100dvh - 28px); } .exp-tabs { scroll-snap-type:x proximity; } .exp-tab { flex:0 0 185px; scroll-snap-align:start; } .exp-field { min-width:0; } .exp-card-footer__left { width:100%; } }
+
+
+.exp-back { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; max-width:100rem; margin:auto; padding-inline:clamp(1rem,3vw,3rem); }
+.exp-back button { font-size:.875rem; padding:.6em .8em; }
+.exp-back button:last-child { background:white; border:1px solid #cbd4dd; border-radius:.6rem; }
+.exp-columns { max-width:100rem; }
+.exp-columns.exp-columns--compact { grid-template-columns:minmax(0,1fr); }
+.exp-work { max-width:none; container-type:inline-size; }
+.exp-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); align-items:stretch; overflow:visible; padding:.25rem; }
+.exp-tab { min-width:0; white-space:normal; line-height:1.35; font-size:.875rem; gap:.5rem; }
+.exp-tab small { font-size:.75rem; }
+.exp-position { font-weight:700; margin:0 0 .25rem; }
+#exp-heading { scroll-margin-block-start:6rem; }
+.exp-card-head h2 { font-size:clamp(1.125rem,2vw,1.5rem); }
+.exp-field>span,.exp-required { font-size:.8125rem; line-height:1.4; }
+.exp-group-heading p,.exp-card-head p,.exp-help-card p { font-size:.875rem; }
+.exp-form-grid,.exp-form-grid--wide { grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.exp-field input,.exp-field select,.exp-field textarea { font-size:1rem; min-height:2.75rem; }
+.exp-primary,.exp-secondary,.exp-draft,.exp-clear,.exp-back button,.exp-table-actions button,.exp-file button { font-size:.875rem; min-height:2.75rem; max-width:100%; height:auto; white-space:normal; line-height:1.35; }
+.exp-card-footer,.exp-card-footer__left,.exp-navigation-actions,.exp-modal-footer { display:flex; flex-wrap:wrap; align-items:center; gap:.625rem; }
+.exp-modal-head>button { width:2.75rem; height:2.75rem; flex:none; }
+@container (max-width:42rem) {
+  .exp-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .exp-tab { padding:.65rem; }
+  .exp-card-footer { display:grid; grid-template-columns:minmax(0,1fr); }
+  .exp-navigation-actions button { flex:1 1 11rem; }
+}
+@container (max-width:23rem) {
+  .exp-tab { gap:.3rem; font-size:.8125rem; }
+  .exp-tab__number { width:1.4rem; height:1.4rem; }
+}
+

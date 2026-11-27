@@ -239,3 +239,5 @@
     min-height: 479px;
   }
 }
+.vulnerability-label { flex-wrap:wrap; gap:.25rem .5rem; }
+.vulnerability-label strong,.vulnerability-label span { min-width:0; max-width:100%; white-space:normal; }

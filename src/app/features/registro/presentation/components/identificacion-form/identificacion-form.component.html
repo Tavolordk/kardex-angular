@@ -10,7 +10,7 @@
 
     <label class="field muted-field"><span>Identidad de género</span><select formControlName="identidadGenero"><option value="">Seleccione...</option>@for (item of identidadesGenero(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
     <label class="field required"><span>País de nacimiento</span><select formControlName="nacionalidad" (change)="onCountryChange()"><option value="">Seleccione...</option>@for (item of paises(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-    <label class="field"><span>Nacionalidad</span><select formControlName="nacionalidadRnpsp"><option value="">Seleccione...</option>@for (item of nacionalidadesRnpsp(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label class="field"><span>Nacionalidad</span><select formControlName="nacionalidadRnpsp"><option value="">Seleccione...</option>@for (item of nacionalidadesRnpsp(); track $index) { <option [value]="claveOpcion(item)">{{ item.label }}</option> }</select></label>
     <label [class.required]="isMexico()" class="field muted-field"><span>Entidad federativa de nacimiento</span><select formControlName="entidadNacimiento"><option value="">Seleccione...</option>@for (item of entidades(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
 
     <label [class.required]="isMexico()" class="field muted-field"><span>Municipio de nacimiento</span><select formControlName="municipioNacimiento"><option value="">Seleccione...</option>@for (item of municipiosNacimiento(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
@@ -44,6 +44,9 @@
         <b>Examinar</b>
         <input appInputCase type="file" accept="application/pdf,image/png,image/jpeg" (change)="onLicenseFile($event)" />
       </label>
+      <label class="field">Fecha de inicio de vigencia<input type="date" formControlName="inicioLicencia" /></label>
+      <label class="field">Fin de vigencia<input type="date" formControlName="finLicencia" /></label>
+      <label class="field">Ruta de la licencia en el servidor<input formControlName="rutaLicencia" /></label>
       @if (form().get('documentoLicenciaDataUrl')?.value) {
         <div class="document-demo-actions"><button type="button" (click)="viewLicenseFile()">Ver documento</button><button type="button" (click)="removeLicenseFile()">Eliminar adjunto</button></div>
       }

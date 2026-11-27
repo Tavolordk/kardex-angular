@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
+import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
+import { CatalogosCapturaService } from '../../../../catalogos/infrastructure/catalogos-captura.service';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 
 /** Certificado sincronizado desde ECCC: nunca se modifica en el formulario. */
 export interface CertificacionIndividualRecord {
@@ -20,6 +22,9 @@ export interface EstandarCompetenciaRecord {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CertificacionHistorialComponent {
+  private readonly confirmation = inject(ConfirmationService);
+  readonly captura = inject(CatalogosCapturaService);
+  constructor() { void this.captura.cargar('estandarCompetencia'); }
   readonly certificate = input<CertificacionIndividualRecord | null>(null);
   readonly standards = signal<EstandarCompetenciaRecord[]>(this.restoreStandards());
   readonly editingId = signal<number | null>(null);
@@ -31,13 +36,13 @@ export class CertificacionHistorialComponent {
   }
   editStandard(record: EstandarCompetenciaRecord): void {
     this.editingId.set(record.id);
-    this.standardName.set(record.standard);
+    this.standardName.set(this.captura.valor('estandarCompetencia',record.standard,true));
     this.accreditationDate.set(record.accreditationDate);
     this.formError.set('');
     this.isModalOpen.set(true);
   }
-  deleteStandard(record: EstandarCompetenciaRecord): void {
-    if (!confirm(`¿Eliminar el estándar "${record.standard}"?`)) return;
+  async deleteStandard(record: EstandarCompetenciaRecord): Promise<void> {
+    if (!(await this.confirmation.ask('Confirmar eliminación', `¿Eliminar el estándar "${record.standard}"?`, 'Eliminar'))) return;
     this.standards.update(items => items.filter(x => x.id !== record.id));
     this.persist();
     this.selectedRecord.set(null);
@@ -50,7 +55,7 @@ export class CertificacionHistorialComponent {
 
   openAdd(): void {
     this.editingId.set(null);
-    this.standardName.set('');
+    this.standardName.set(this.captura.valor('estandarCompetencia','',true));
     this.accreditationDate.set('');
     this.formError.set('');
     this.isModalOpen.set(true);

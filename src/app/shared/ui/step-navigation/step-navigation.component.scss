@@ -167,3 +167,10 @@
     font-size: 9px;
   }
 }
+
+
+.step-nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); overflow:visible; }
+.step { height:auto; min-height:3.25rem; min-width:0; padding:.625rem; }
+.step-copy strong { font-size:.8125rem; line-height:1.35; white-space:normal; overflow:visible; }
+.step-copy small { font-size:.75rem; line-height:1.3; }
+

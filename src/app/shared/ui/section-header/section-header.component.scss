@@ -130,3 +130,8 @@ p {
     font-size: clamp(19px, 1.5vw, 21.4px);
   }
 }
+
+
+.identity,.identity>div { min-width:0; }
+.identity h2,.identity p { overflow:visible; white-space:normal; overflow-wrap:break-word; line-height:1.35; }
+

@@ -190,3 +190,19 @@
   .menu-card__button { width: 100%; }
   .menu-selected-profile { padding: 12px; }
 }
+
+
+.menu-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+.menu-card { min-width:0; height:auto; }
+.menu-card__button,.menu-draft-toolbar button { min-height:2.75rem; height:auto; font-size:.875rem; line-height:1.35; white-space:normal; padding:.65rem 1rem; }
+.menu-draft-toolbar { flex-wrap:wrap; gap:.75rem; margin-block:1rem; }
+
+
+.menu-card__validation { color: #9a3412; font-size: 11px; line-height: 1.35; margin: 4px 0; }
+
+.menu-validation-list { border:1px solid #e8c0a8; border-radius:12px; padding:16px; margin:12px 0; background:#fff8f2; color:#6e2c12; }
+.menu-validation-list h2 { font-size:1rem; margin:0 0 8px; }
+.menu-validation-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 0; border-top:1px solid #e8c0a8; }
+.menu-validation-row p { margin:4px 0; overflow-wrap:anywhere; }
+.menu-validation-row button { flex-shrink:0; border:1px solid #8f4c2c; background:white; color:#6e2c12; border-radius:8px; padding:8px 12px; cursor:pointer; }
+@media(max-width:600px){.menu-validation-row{align-items:flex-start;flex-direction:column;}}

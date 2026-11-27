@@ -9,12 +9,14 @@
     <main class="exp-main">
       <button class="exp-mobile" type="button" aria-label="Abrir menú principal" (click)="toggleSidebar()">☰</button>
       <app-section-header [title]="modulo().title" [subtitle]="modulo().subtitle" [showBadges]="true" />
-      <div class="exp-back"><button type="button" (click)="goToMenu()">‹ Volver al menú de navegación</button></div>
+      <div class="exp-back"><button type="button" (click)="goToMenu()">‹ Apartados del expediente</button>
+        <button type="button" [attr.aria-expanded]="showHelp()" (click)="toggleHelp()">{{ showHelp() ? 'Ocultar ayuda y progreso' : 'Mostrar ayuda y progreso' }}</button>
+      </div>
       <div class="exp-columns" [class.exp-columns--compact]="!showHelp()">
         @if (showHelp()) {
           <aside class="exp-help" aria-label="Información del registro">
             <section class="exp-help-card">
-              <button class="exp-help-close" type="button" (click)="toggleHelp()" aria-label="Ocultar panel de ayuda">×</button>
+
               <h3>Instrucciones</h3>
               <p><b>1</b> Puedes navegar entre apartados. Al registrar se validarán los campos obligatorios.</p>
               <p><b>2</b> Puedes guardar tu progreso como borrador en cualquier momento.</p>
@@ -33,7 +35,7 @@
             </section>
             <section class="exp-help-card exp-recommendation"><h3>Recomendación</h3><p>{{ modulo().recommendation }}</p></section>
           </aside>
-        } @else { <button class="exp-show-help" type="button" (click)="toggleHelp()">Mostrar ayuda y progreso</button> }
+        }
         <div class="exp-work">
           @if (notice()) { <div class="exp-alert exp-alert--success" role="status">{{ notice() }} <button type="button" aria-label="Cerrar aviso" (click)="notice.set('')">×</button></div> }
           @if (error() && !modalGroup()) { <div class="exp-alert exp-alert--error" role="alert">{{ error() }}</div> }
@@ -43,7 +45,7 @@
           <article class="exp-card">
             @if (hasTabs()) {
               <nav class="exp-tabs" aria-label="Apartados del módulo">
-                @for (group of modulo().groups; track group.key; let index = $index) {
+                @for (group of navigationGroups(); track group.key; let index = $index) {
                   @if (modulo().key !== 'salud' || group.key !== 'senas') {
                     <button type="button" class="exp-tab"
                       [class.exp-tab--active]="activeTab() === group.key || (modulo().key === 'salud' && activeTab() === 'fisico' && group.key === 'fisico')"
@@ -58,14 +60,14 @@
             }
             <div class="exp-card-content">
               <div class="exp-card-head">
-                <div><h2>{{ modulo().key === 'formacion-academica' ? 'Formación académica' : (modulo().key === 'estimulos' ? 'Servicio Profesional de Carrera (Estímulos/reconocimientos)' : modulo().key === 'separacion' ? 'Servicio Profesional de Carrera (Separación del cargo)' : activeTab() === 'fisico' ? 'Perfil físico' : currentGroup()?.label) }}</h2>
-                  <p>{{ modulo().subtitle }}</p></div>
+                <div>@if (hasTabs()) { <p class="exp-position">Apartado {{ activeIndex() + 1 }} de {{ navigationGroups().length }}</p> }
+                  <h2 id="exp-heading" tabindex="-1">{{ currentGroup()?.label }}</h2></div>
                 <span class="exp-status">{{ totalProgress() === 100 ? 'Completo' : 'En captura' }}</span>
               </div>
               @for (group of visibleGroups(); track group.key) {
                 <section class="exp-group" [class.exp-group--success]="groupProgress(group) === 100" [attr.aria-label]="group.label">
                   <header class="exp-group-heading">
-                    <div><h3>{{ group.label }}</h3><p>{{ group.description }}</p></div>
+                    <div>@if (group.key !== activeTab()) { <h3>{{ group.label }}</h3> }<p>{{ group.description }}</p></div>
                     @if (group.repeatable && !showInitialInline(group)) {
                       <button type="button" class="exp-primary exp-primary--small" (click)="openModal(group)">+ {{ group.button || 'Agregar registro' }}</button>
                     }
@@ -97,14 +99,16 @@
                             @if (field.headingBefore) { <h4 class="exp-subtitle exp-form-grid-heading">{{ field.headingBefore }}</h4> }
                             <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
                               <span>{{ field.label }} @if (field.required) { <b aria-label="Obligatorio">*</b> }</span>
-                              @if (field.catalogo && catalogValues(field).length) {
-                                <select [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)">
-                                  <option value="">Seleccione...</option>
-                                  @if (inlineFieldValue(group.key,field.key) && !catalogContains(field, inlineFieldValue(group.key,field.key))) {
-                                    <option [value]="inlineFieldValue(group.key,field.key)">{{ inlineFieldValue(group.key,field.key) }}</option>
-                                  }
-                                  @for (option of catalogValues(field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
-                                </select>
+                              @if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+                    @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
+                  </select>
+                } @else if (field.catalogo) {
+                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                    @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
+                  </select>
                               } @else {
                               @switch (field.type) {
                                 @case ('yesno') {
@@ -137,12 +141,16 @@
                               @for (field of section.fields; track field.key) {
                                 <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
                                   <span>{{ field.label }} @if(field.required){ <b>*</b> }</span>
-                                  @if (field.catalogo && catalogValues(field).length) {
-                                    <select [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)">
-                                      <option value="">Seleccione...</option>
-                                      @if (inlineFieldValue(group.key,field.key) && !catalogContains(field, inlineFieldValue(group.key,field.key))) { <option [value]="inlineFieldValue(group.key,field.key)">{{ inlineFieldValue(group.key,field.key) }}</option> }
-                                      @for (option of catalogValues(field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
-                                    </select>
+                                  @if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+                    @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
+                  </select>
+                } @else if (field.catalogo) {
+                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                    @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
+                  </select>
                                   } @else if (field.type === 'textarea') {<textarea appInputCase rows="3" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)"></textarea>}
                                   @else {<input appInputCase [type]="field.type || 'text'" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.step]="field.type === 'number' ? 'any' : null"/>}
                                   @if (fieldInvalid(group.key,field)) { <em>Revise este campo.</em> }
@@ -159,7 +167,7 @@
                         <thead><tr>@for (key of group.columns || []; track key){<th>{{ nameFor(group,key) }}</th>}<th>Acciones</th></tr></thead>
                         <tbody>
                           @for (row of entries(group); track row.id) {
-                            <tr>@for (key of group.columns || []; track key){<td>{{ valueLabel(row.values[key]) }}</td>}
+                            <tr>@for (key of group.columns || []; track key){<td>{{ tableLabel(group,key,row.values[key]) }}</td>}
                               <td class="exp-table-actions"><button type="button" (click)="openModal(group,row)" [attr.aria-label]="'Editar '+group.label">Editar</button>
                                 <button type="button" (click)="deleteRecord(group,row)" [attr.aria-label]="'Eliminar '+group.label">Eliminar</button></td></tr>
                           }
@@ -183,9 +191,11 @@
               }
             </div>
             <footer class="exp-card-footer">
-              <div class="exp-card-footer__left"><button type="button" class="exp-draft" (click)="saveDraft()">▤ Guardar borrador</button><button type="button" class="exp-clear" (click)="clearLocalCapture()">Borrar captura local</button></div>
-              @if (hasTabs()) {<button type="button" class="exp-primary" (click)="nextTab()">Continuar →</button>}
-              @else { <button type="button" class="exp-secondary" (click)="goToMenu()">Volver al menú</button> }
+              <div class="exp-card-footer__left"><button type="button" class="exp-draft" [disabled]="sincronizando()" (click)="saveDraft()">{{ sincronizando() ? 'Guardando…' : '▤ Guardar borrador' }}</button><button type="button" class="exp-clear" (click)="clearLocalCapture()">Borrar captura local</button></div>
+              <div class="exp-navigation-actions">
+                @if (activeIndex() > 0) { <button type="button" class="exp-secondary" (click)="previousTab()">Anterior</button> }
+                <button type="button" class="exp-primary" (click)="nextTab()">{{ nextGroup() ? 'Siguiente: ' + nextGroup().label : 'Volver a los apartados' }}</button>
+              </div>
             </footer>
           </article>
           <p class="exp-local-notice">El guardado de los módulos nuevos es local; no equivale a un registro confirmado por el servidor.</p>
@@ -204,12 +214,16 @@
           @if (fieldVisible(field, modalValue())) {
             <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
               <span>{{ field.label }} @if(field.required){<b aria-label="Obligatorio">*</b>}</span>
-              @if (field.catalogo && catalogValues(field).length) {
-                <select [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)">
-                  <option value="">Seleccione...</option>
-                  @if (modalValue()[field.key] && !catalogContains(field, modalValue()[field.key])) { <option [value]="modalValue()[field.key]">{{ modalValue()[field.key] }}</option> }
-                  @for (option of catalogValues(field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
-                </select>
+              @if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,modalValue()[field.key] || '',!!field.required)" (ngModelChange)="onModalField(field.key,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+                    @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
+                  </select>
+                } @else if (field.catalogo) {
+                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,modalValue()[field.key] || '')" (ngModelChange)="onModalField(field.key,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                    @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
+                  </select>
               } @else {
               @switch (field.type) {
                 @case ('yesno') {<select [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)">

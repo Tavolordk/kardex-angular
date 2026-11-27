@@ -1,9 +1,9 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { RegistroDraft, RegistroStepKey } from '../domain/models/registro.model';
 import { RegistroRepository } from '../domain/repositories/registro.repository';
-import { DraftRestoreError } from '../infrastructure/http-registro.repository';
+import { DraftRestoreError, DraftLocalOnlyError } from '../infrastructure/http-registro.repository';
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error';
 
 @Injectable()
 export class RegistroDraftFacade {
@@ -38,9 +38,11 @@ export class RegistroDraftFacade {
     try {
       await this.repository.saveDraft(draft, section);
       this.saveStateSignal.set('saved');
+      this.restoreWarning.set('');
       window.setTimeout(() => this.resetFeedback(), 2200);
     } catch (error) {
-      this.saveStateSignal.set('error');
+      this.saveStateSignal.set(error instanceof DraftLocalOnlyError ? 'local' : 'error');
+      if(error instanceof DraftLocalOnlyError) this.restoreWarning.set('Borrador conservado localmente; pendiente de sincronización. '+error.message);
       this.errorSignal.set(error instanceof Error ? error.message : 'No fue posible guardar el borrador.');
     }
   }

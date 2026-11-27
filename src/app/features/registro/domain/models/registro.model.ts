@@ -7,6 +7,8 @@ export interface NormalContact {
 }
 
 export interface EmergencyContact {
+  apPaterno?: string;
+  apMaterno?: string;
   id: string;
   nombre: string;
   telefono: string;
@@ -52,6 +54,10 @@ export interface RegistroDraft {
   origenCaptura: string;
   biometrico: 'si' | 'no';
   photoDataUrl: string;
+  rutaFoto?: string;
+  rutaLicencia?: string;
+  inicioLicencia?: string;
+  finLicencia?: string;
   photoName: string;
 }
 

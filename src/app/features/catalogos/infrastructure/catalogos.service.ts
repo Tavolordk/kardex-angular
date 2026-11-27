@@ -1,6 +1,7 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { CATALOGOS_LOCALES, catalogoLocal } from '../domain/models/catalogos-locales';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable, timeout, TimeoutError } from 'rxjs';
 import { CatalogoApiResponse, CatalogoCartografico, CatalogoEndpoint, CatalogoOption, CatalogoRnpspId } from '../domain/models/catalogo.model';
 
 @Injectable({ providedIn: 'root' })
@@ -11,8 +12,18 @@ export class CatalogosService {
 
   constructor(private readonly http: HttpClient) {}
 
+  private async consulta<T>(request: Observable<T>, catalogo: string): Promise<T> {
+    try {
+      return await firstValueFrom(request.pipe(timeout(15000)));
+    } catch (error) {
+      if (error instanceof TimeoutError) throw new Error(`Tiempo de espera agotado al consultar el catálogo ${catalogo}.`);
+      throw error;
+    }
+  }
+
   async obtener(endpoint: CatalogoEndpoint): Promise<CatalogoOption[]> {
-    const response = await firstValueFrom(this.http.get<unknown>(`${this.baseUrl}/${endpoint}`));
+    if (endpoint in CATALOGOS_LOCALES) return this.normalize(catalogoLocal(endpoint));
+    const response = await this.consulta(this.http.get<unknown>(`${this.baseUrl}/${endpoint}`), endpoint);
     return this.normalize(response);
   }
 
@@ -26,8 +37,8 @@ export class CatalogosService {
       params = params.set(key, String(value));
     }
 
-    const response = await firstValueFrom(
-      this.http.get<CatalogoApiResponse<CatalogoCartografico[]>>(`${this.baseCarto}/${path}`, { params })
+    const response = await this.consulta(
+      this.http.get<CatalogoApiResponse<CatalogoCartografico[]>>(`${this.baseCarto}/${path}`, { params }), `Carto/${path}`
     );
     const rows = this.validarRespuestaCarto(response, path);
     // Los borradores y formularios actuales guardan la descripción; el ID
@@ -112,7 +123,7 @@ export class CatalogosService {
       throw new Error('Debe seleccionar una entidad con identificador RNPSP válido.');
     }
     const params = id === 6 ? new HttpParams().set('idEntidad', String(idEntidad)) : undefined;
-    const response = await firstValueFrom(this.http.get<unknown>(`${this.baseRnpsp}/${id}`, { params }));
+    const response = await this.consulta(this.http.get<unknown>(`${this.baseRnpsp}/${id}`, { params }), `RNPSP/${id}`);
     return this.normalize(response);
   }
 
@@ -122,11 +133,26 @@ export class CatalogosService {
   entidadesRnpsp(): Promise<CatalogoOption[]> { return this.obtenerRnpsp(5); }
   municipiosRnpsp(idEntidad: number): Promise<CatalogoOption[]> { return this.obtenerRnpsp(6, idEntidad); }
   delitosRnpsp(): Promise<CatalogoOption[]> { return this.obtenerRnpsp(8); }
-  tiposArmaRnpsp(): Promise<CatalogoOption[]> { return this.obtenerRnpsp(9); }
-  jerarquiasRnpsp(): Promise<CatalogoOption[]> { return this.obtenerRnpsp(10); }
+  tiposArmaRnpsp(): Promise<CatalogoOption[]> { return Promise.resolve(this.normalize(catalogoLocal('tipoArma'))); }
+  async jerarquiasRnpsp(): Promise<CatalogoOption[]> { return this.normalize(catalogoLocal('jerarquia')); }
 
   sexo(): Promise<CatalogoOption[]> { return this.obtener('sexo'); }
   identidadGenero(): Promise<CatalogoOption[]> { return this.obtener('identidad-genero'); }
+  async nacionalidadesKardex(): Promise<CatalogoOption[]> {
+    try { return await this.nacionalidad(); }
+    catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) return [];
+      throw error;
+    }
+  }
+
+  async nacionalidadesCaptura(): Promise<CatalogoOption[]> {
+    // El selector y el guardado definitivo deben usar el mismo catálogo Kardex.
+    // No ofrecer valores de RNPSP ni opciones sin un ID válido.
+    const opciones = await this.nacionalidad();
+    return opciones.filter(opcion => /^\d+$/.test(String(opcion.id)) &&
+      Number.isSafeInteger(Number(opcion.id)) && Number(opcion.id) > 0);
+  }
   nacionalidad(): Promise<CatalogoOption[]> { return this.obtener('nacionalidad'); }
   pais(): Promise<CatalogoOption[]> { return this.obtener('pais'); }
   estadoCivil(): Promise<CatalogoOption[]> { return this.obtener('estado-civil'); }
@@ -152,7 +178,7 @@ export class CatalogosService {
   /** Mantiene la etiqueta como value por compatibilidad con los borradores locales existentes. */
   private normalize(response: unknown): CatalogoOption[] {
     return this.extractRows(response)
-      .map((item, index) => this.toOption(item, index))
+      .map(item => this.toOption(item))
       .filter((item): item is CatalogoOption => item !== null);
   }
 
@@ -173,7 +199,7 @@ export class CatalogosService {
     return arrays.length === 1 ? arrays[0] : [];
   }
 
-  private toOption(item: unknown, index: number): CatalogoOption | null {
+  private toOption(item: unknown): CatalogoOption | null {
     if (typeof item === 'string' || typeof item === 'number') {
       const text = String(item).trim();
       return text ? { value: text, label: text, raw: item } : null;
@@ -188,12 +214,14 @@ export class CatalogosService {
     ]) ?? this.firstReadableString(record);
     if (!label) return null;
     const id = this.firstScalar(record, [
-      'idEntidad', 'idEstado', 'idMunicipio', 'idLocalidad', 'idColonia', 'idCalle', 'id', 'idRegistro', 'idElemento', 'idCatalogo',
+      'ID_JERARQUIA_PUEST', 'id', 'idJerarquia', 'idTipoArma', 'idNacionalidad', 'idCalle', 'idColonia', 'idLocalidad', 'idMunicipio', 'idEstado', 'idEntidad', 'idRegistro', 'idElemento', 'idCatalogo',
       'clave', 'cveEntidad', 'claveEntidad', 'codigo', 'code', 'key',
-      'idSexo', 'idIdentidadGenero', 'idNacionalidad', 'idPais', 'idEstadoCivil',
-      'idTipoVulnerabilidad', 'idParentesco', 'idTipoContacto', 'fk', 'pk'
+      'idSexo', 'idIdentidadGenero', 'idPais', 'idEstadoCivil',
+      'idTipoVulnerabilidad', 'idParentesco', 'idVContacto', 'idTipoContacto', 'fk', 'pk'
     ]);
-    return { value: label, label, id: id ?? undefined, raw: { ...record, __catalogId: id ?? index } };
+    const candidates = Object.keys(record).filter(key => /^id[A-Z_]/.test(key));
+    const catalogId = id ?? (candidates.length === 1 ? this.firstScalar(record,candidates) : null);
+    return { value: label, label, id: catalogId ?? undefined, raw: { ...record, __catalogId: catalogId } };
   }
 
   private readKey(record: Record<string, unknown>, key: string): unknown {

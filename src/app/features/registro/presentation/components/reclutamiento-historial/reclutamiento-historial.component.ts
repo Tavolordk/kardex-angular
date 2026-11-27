@@ -1,3 +1,6 @@
+import { valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
+import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
+import { CatalogosCapturaService } from '../../../../catalogos/infrastructure/catalogos-captura.service';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { InputCaseDirective } from '../../../../../shared/directives/input-case.directive';
@@ -27,6 +30,8 @@ interface RecruitmentProcess {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ReclutamientoHistorialComponent implements OnInit {
+  private readonly confirmation = inject(ConfirmationService);
+  readonly captura = inject(CatalogosCapturaService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly catalogos = inject(CatalogosService);
 
@@ -89,7 +94,7 @@ export class ReclutamientoHistorialComponent implements OnInit {
     f.causaNoIngreso.updateValueAndValidity({emitEvent:false});
   }
 
-  async ngOnInit(): Promise<void> {
+  async ngOnInit(): Promise<void> { void this.captura.cargar('convocatoria');
     this.processForm.valueChanges.subscribe(() => this.syncFields());
     const [strategies, statuses, results, causes] = await Promise.allSettled([
       this.catalogos.estrategiaReclutamiento(),
@@ -105,7 +110,7 @@ export class ReclutamientoHistorialComponent implements OnInit {
 
   openModal(): void {
     this.editingIndex.set(null);
-    this.processForm.reset();
+    this.processForm.reset({convocatoria:this.captura.valor('convocatoria','',true),perfilIngreso:this.captura.valor('perfilIngreso','',true)});
     this.syncFields();
     this.modalOpen.set(true);
   }
@@ -115,6 +120,11 @@ export class ReclutamientoHistorialComponent implements OnInit {
   }
 
   addProcess(): void {
+    const c = this.processForm.controls;
+    c.estrategia.setValue(valorCatalogoVigente(this.strategies(),c.estrategia.value),{emitEvent:false});
+    c.estatus.setValue(valorCatalogoVigente(this.statuses(),c.estatus.value),{emitEvent:false});
+    c.resultado.setValue(valorCatalogoVigente(this.results(),c.resultado.value),{emitEvent:false});
+    c.causaNoIngreso.setValue(valorCatalogoVigente(this.noEntryCauses(),c.causaNoIngreso.value),{emitEvent:false});
     this.syncFields();
     const {fechaRegistro, fechaResolucion} = this.processForm.getRawValue();
     if (fechaResolucion && fechaRegistro && fechaResolucion < fechaRegistro) {
@@ -151,23 +161,23 @@ export class ReclutamientoHistorialComponent implements OnInit {
     this.editingIndex.set(index);
     this.processForm.reset({
       folio: process.folio,
-      convocatoria: process.convocatoria,
-      perfilIngreso: process.perfilIngreso,
-      estrategia: process.estrategiaCodigo,
+      convocatoria: this.captura.valor('convocatoria',process.convocatoria,true),
+      perfilIngreso: this.captura.valor('perfilIngreso',process.perfilIngreso,true),
+      estrategia: valorCatalogoVigente(this.strategies(),process.estrategiaCodigo),
       estrategiaDetalle: process.estrategiaDetalle,
       fechaRegistro: year && month && day ? `${year}-${month}-${day}` : '',
-      estatus: process.estatus,
+      estatus: valorCatalogoVigente(this.statuses(),process.estatus),
       tiempoProceso: '',
-      resultado: process.resultado,
-      causaNoIngreso: process.causaNoIngreso,
+      resultado: valorCatalogoVigente(this.results(),process.resultado),
+      causaNoIngreso: valorCatalogoVigente(this.noEntryCauses(),process.causaNoIngreso),
       fechaResolucion: process.fechaResolucion
     });
     this.syncFields();
     this.modalOpen.set(true);
   }
 
-  deleteProcess(index: number): void {
-    if (!confirm("¿Eliminar este proceso de reclutamiento? Esta acción no se puede deshacer.")) return;
+  async deleteProcess(index: number): Promise<void> {
+    if (!(await this.confirmation.ask('Confirmar eliminación', "¿Eliminar este proceso de reclutamiento? Esta acción no se puede deshacer.", 'Eliminar'))) return;
     this.processes.update((items: RecruitmentProcess[]) => items.filter((_, current) => current !== index));
     this.persistProcesses();
   }

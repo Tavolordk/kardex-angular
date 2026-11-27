@@ -1,7 +1,10 @@
+import { rutaArchivoServidor } from './kardex-ruta-archivo';
+import { claveJornada, fechaIso, jornadaCompatible } from './kardex-final-compat';
 import { RegistroDraft, EMPTY_REGISTRO_DRAFT } from '../domain/models/registro.model';
 
 /** Representación mínima, tipada en la raíz, del contrato CedulaRequest de KardexSaveApi. */
 export interface CedulaPayload {
+  idUsuario?: number;
   curp?: string | null;
   secciones: Record<string, unknown>;
 }
@@ -60,7 +63,7 @@ const personFields = (form: RegistroDraft): Record<string, unknown> => ({
   },
   contacto: {
     contactos: form.contactos.map(item => ({ telefonoCelular: item.telefono || undefined, correoElectronico: item.correo || undefined })),
-    contactosEmergencia: form.contactosEmergencia.map(item => ({ nombreCompleto: item.nombre || undefined, telefono: item.telefono || undefined, parentesco: cat(item.parentesco) }))
+    contactosEmergencia: form.contactosEmergencia.map(item => ({ apPaterno:item.apPaterno, apMaterno:item.apMaterno, nombreCompleto: item.nombre || undefined, telefono: item.telefono || undefined, parentesco: cat(item.parentesco) }))
   },
   fotografiaBiometricos: {
     // La API solo define {nombre,ruta}; un data URL local NO es una ruta de archivo subida.
@@ -81,8 +84,15 @@ function recruitment(): Record<string, unknown> | undefined {
   })) };
 }
 
+export function jornadaCapturada(raw: string) {
+  const [turno = '', horas = '', descanso = '', vigencia = ''] = raw.split(' · ');
+  const [entrada = '', salida = ''] = horas.split(/[–-]/);
+  const dias = descanso.replace(/^Descanso:\s*/, '').split(',').map(x => x.trim()).filter(Boolean);
+  return { jornadaTurno: cat(turno), horaEntrada: entrada || undefined, horaSalida: salida || undefined, diasDescanso: dias.map(cat).filter(Boolean), fechaVigencia: vigencia.replace(/^Vigencia: /, '') || undefined };
+}
+
 function conditions(): Record<string, unknown> | undefined {
-  interface Adscripcion { placa: string; institucion: string; dependencia: string; entidad: string; municipio: string; jerarquia: string; estatus: string; }
+  interface Adscripcion { fechaInicioAdscripcion?: string; placa: string; institucion: string; dependencia: string; entidad: string; municipio: string; jerarquia: string; estatus: string; }
   interface Arma { tipo: string; licencia: string; fecha: string; vigencia: string; }
   const adscripciones = laboral<Adscripcion[]>('adscripciones', []);
   const armas = laboral<Arma[]>('armas', []);
@@ -105,16 +115,11 @@ function conditions(): Record<string, unknown> | undefined {
   if (!adscripciones.length && !armas.length && !jornadas.length && !reingresos.length &&
       !regimen && !situacion && !fechaCargo && !ingreso && !vacaciones && !mecanismo && !hasSecurity) return undefined;
   return {
-    adscripciones: adscripciones.map(a => ({ numeroPlaca: a.placa, institucionAdscripcion: cat(a.institucion), dependenciaAdscripcion: cat(a.dependencia), entidadAdscripcion: cat(a.entidad), municipioAdscripcion: cat(a.municipio), jerarquia: cat(a.jerarquia), estatusAdscripcion: cat(a.estatus) })),
+    adscripciones: adscripciones.map(a => ({ fechaInicioAdscripcion: date(a.fechaInicioAdscripcion), numeroPlaca: a.placa, institucionAdscripcion: cat(a.institucion), dependenciaAdscripcion: cat(a.dependencia), entidadAdscripcion: cat(a.entidad), municipioAdscripcion: cat(a.municipio), jerarquia: cat(a.jerarquia), estatusAdscripcion: cat(a.estatus) })),
     situacionCondicionLaboral: {
       condicionesVigentes: { regimenLaboral: cat(regimen), situacionLaboral: cat(situacion), fechaInicioCargoActual: date(fechaCargo) },
       ingresoInstitucion: { fechaIngresoInicial: date(ingreso), reingresos: reingresos.map(value => ({ fechaReingreso: date(value) })) },
-      jornadas: jornadas.map(raw => {
-        const [turno = '', horas = '', descanso = ''] = raw.split(' · ');
-        const [entrada = '', salida = ''] = horas.split(/[–-]/);
-        const dias = descanso.replace(/^Descanso:\s*/, '').split(',').map(x => x.trim()).filter(Boolean);
-        return { jornadaTurno: cat(turno), horaEntrada: entrada || undefined, horaSalida: salida || undefined, diasDescanso: dias.map(cat).filter(Boolean) };
-      })
+      jornadas: jornadas.map(raw => { const j = jornadaCapturada(raw); return { ...j, fechaVigencia: j.fechaVigencia || laboral('fechaVigenciaJornadaAnterior', '') || undefined }; })
     },
     licenciasPortacionArma: armas.map(a => ({ numeroLicencia: a.licencia, tipoArma: cat(a.tipo), fechaLicencia: date(a.fecha), fechaVigencia: date(a.vigencia) })),
     percepcionesVacacionesNomina: { percepciones: [{ mecanismoFinanciamiento: cat(mecanismo), diasVacacionesAnuales: numberOrUndefined(vacaciones) }] },
@@ -122,7 +127,7 @@ function conditions(): Record<string, unknown> | undefined {
   };
 }
 
-/** Se envía siempre el conjunto de secciones capturadas para evitar sobrescribir otra sección con un cuerpo parcial. */
+/** @deprecated Compatibilidad de pruebas/legado. El repositorio HTTP usa buildKardexFinal. */
 export function buildCedula(form: RegistroDraft, previous?: CedulaPayload | null, activeSection?: string): CedulaPayload {
   const secciones: Record<string, unknown> = { ...(previous?.secciones ?? {}), datosPersonales: personFields(form) };
   const reclutamiento = recruitment();
@@ -140,64 +145,82 @@ export function restorePerson(cedula: CedulaPayload): Partial<RegistroDraft> {
   const con = sec['contacto'] ?? {};
   const foto = sec['fotografiaBiometricos'] ?? {};
   const get = (v: unknown): string => typeof v === 'string' ? v : '';
-  const description = (v: unknown): string => get((v as {descripcion?:unknown} | null)?.descripcion);
+  const description = (v: unknown): string => { const ref = v as {id?:unknown;descripcion?:unknown} | null; return get(ref?.descripcion) || (ref?.id != null ? String(ref.id) : ''); };
   const fromDate = (v: unknown): string => get(v).slice(0, 10);
   const contacts = Array.isArray(con['contactos']) ? con['contactos'] : [];
   const emergencies = Array.isArray(con['contactosEmergencia']) ? con['contactosEmergencia'] : [];
   const out: Partial<RegistroDraft> = {
     curp: get(cedula.curp), cuip: get(id['cuip']), numeroNomina: get(id['numeroNomina']),
     nombres: get(id['nombre']), primerApellido: get(id['primerApellido']), segundoApellido: get(id['segundoApellido']),
-    fechaNacimiento: fromDate(id['fechaNacimiento']), sexo: description(id['sexo']), identidadGenero: description(id['identidadGenero']),
+    fechaNacimiento: fromDate(id['fechaNacimiento']), nacionalidad: description(id['paisNacimiento']), nacionalidadRnpsp: description(id['nacionalidad']), sexo: description(id['sexo']), identidadGenero: description(id['identidadGenero']),
     entidadNacimiento: description(id['entidadNacimiento']), municipioNacimiento: description(id['municipioNacimiento']),
     estadoCivil: description(id['estadoCivil']), dependientes: id['numeroDependientesEconomicos'] === undefined ? '' : String(id['numeroDependientesEconomicos']),
-    numeroLicencia: get(id['licenciaConducir']?.numero),
+    numeroLicencia: get(id['licenciaConducir']?.numero), licenciaConducir: id['licenciaConducir'] ? 'si' : 'no', inicioLicencia: fromDate(id['licenciaConducir']?.fechaInicioVigencia), finLicencia: fromDate(id['licenciaConducir']?.vigencia), documentoLicenciaNombre: get(id['licenciaConducir']?.archivo?.nombre), rutaLicencia: rutaArchivoServidor(id['licenciaConducir']?.archivo?.ruta) ?? '', gruposVulnerables: (Array.isArray(id['vulnerabilidades']) ? id['vulnerabilidades'] : []).map((v:any)=>description(v.tipoVulnerabilidad)).filter(Boolean),
     entidadResidencia: description(res['entidadFederativa']), municipioResidencia: description(res['municipio']),
     calle: get(res['calle']), numeroExterior: get(res['numeroExterior']), numeroInterior: get(res['numeroInterior']),
     colonia: get(res['colonia']), codigoPostal: get(res['codigoPostal']),
-    contactos: contacts.map((x: Record<string, unknown>, index: number) => ({ id: `remote-contact-${index}`, telefono: get(x['telefonoCelular']), correo: get(x['correoElectronico']) })),
-    contactosEmergencia: emergencies.map((x: Record<string, unknown>, index: number) => ({ id: `remote-emergency-${index}`, nombre: get(x['nombreCompleto']), telefono: get(x['telefono']), parentesco: description(x['parentesco']) })),
+    contactos: contacts.some((x:any)=>x.idVContacto!=null) ? [true,false].flatMap(principal=>{const grupo=contacts.filter((x:any)=>!!x.esPrincipal===principal);const tels=grupo.filter((x:any)=>[1,2].includes(x.idVContacto));const emails=grupo.filter((x:any)=>x.idVContacto===3);return Array.from({length:Math.max(tels.length,emails.length)},(_,i)=>({id:`remote-contact-${principal}-${i}`,telefono:get(tels[i]?.valor),correo:get(emails[i]?.valor)}));}) : contacts.map((x: Record<string, unknown>, index: number) => ({ id: `remote-contact-${index}`, telefono: get(x['telefonoCelular']), correo: get(x['correoElectronico']) })),
+    contactosEmergencia: emergencies.map((x: Record<string, unknown>, index: number) => ({ id: `remote-emergency-${index}`, apPaterno:get(x['apPaterno']), apMaterno:get(x['apMaterno']), nombre: get(x['nombreCompleto']) || get(x['nombre']), telefono: get(x['telefono']) || get((x['mediosContacto'] as any[])?.find(m=>[1,2].includes(m.idVContacto))?.valor), parentesco: description(x['parentesco']) || String(x['idParentesco'] ?? '') })),
     biometrico: foto['cuentaConRegistroBiometrico'] === false ? 'no' : 'si',
-    photoName: get(foto['fotografia']?.nombre)
+    photoName: get(foto['fotografia']?.nombre),
+    rutaFoto: rutaArchivoServidor(foto['fotografia']?.ruta) ?? ''
   };
   // No se sobrescriben valores locales que el contrato remoto no admite (data URLs, nacionalidad, etc.).
   return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== '' && (!Array.isArray(value) || value.length > 0))) as Partial<RegistroDraft>;
 }
 
 /** Al recuperar un borrador, restablece también los paneles independientes del formulario principal. */
-export function restoreOtherSections(cedula: CedulaPayload): void {
+export function restoreOtherSections(cedula: CedulaPayload, conservarVigenciasLocales = true, preferirLocal = false): void {
   if (typeof localStorage === 'undefined') return;
   const sec = cedula.secciones ?? {};
   const rec = sec['reclutamientoSeleccion'] as { procesos?: any[] } | undefined;
-  if (Array.isArray(rec?.procesos)) {
+  if (Array.isArray(rec?.procesos) && (!preferirLocal || localStorage.getItem('kardex.demo.reclutamiento.v2')===null)) {
     const get = (v: unknown): string => typeof v === 'string' ? v : '';
     const d = (v: unknown): string => get(v).slice(0, 10);
-    const desc = (v: any): string => get(v?.descripcion);
+    const desc = (v: any): string => get(v?.descripcion) || String(v?.id ?? v ?? '');
     localStorage.setItem('kardex.demo.reclutamiento.v2', JSON.stringify(rec.procesos.map(p => ({
-      folio: get(p.folioProceso), convocatoria: desc(p.convocatoria), perfilIngreso: desc(p.perfilIngreso),
-      estrategia: desc(p.estrategiaReclutamiento), estrategiaCodigo: desc(p.estrategiaReclutamiento),
+      folio: get(p.folioProceso), convocatoria: desc(p.convocatoria ?? p.convocatoriaId), perfilIngreso: desc(p.perfilIngreso ?? p.perfilIngresoId),
+      estrategia: desc(p.estrategiaReclutamiento ?? p.estrategiaReclutamientoId), estrategiaCodigo: desc(p.estrategiaReclutamiento ?? p.estrategiaReclutamientoId),
       estrategiaDetalle: get(p.especificacionEstrategia), fecha: d(p.fechaRegistro).split('-').reverse().join('/'),
-      fechaResolucion: d(p.fechaResolucion), estatus: desc(p.estatusReclutamiento), resultado: desc(p.resultadoSeleccion), causaNoIngreso: desc(p.causaNoIngreso)
+      fechaResolucion: d(p.fechaResolucion), estatus: desc(p.estatusReclutamiento ?? p.estatusReclutamientoId), resultado: desc(p.resultadoSeleccion ?? p.resultadoSeleccionId), causaNoIngreso: desc(p.causaNoIngreso ?? p.causaNoIngresoId)
     }))));
   }
   const laboralSec = sec['condicionesLaborales'] as Record<string, any> | undefined;
   if (!laboralSec) return;
-  const desc = (v: any): string => typeof v?.descripcion === 'string' ? v.descripcion : '';
+  const desc = (v: any): string => typeof v?.descripcion === 'string' ? v.descripcion : String(v?.id ?? (typeof v==='object'?'':v) ?? '');
   const val = (v: unknown): string => typeof v === 'string' ? v : '';
   const d = (v: unknown): string => val(v).slice(0, 10);
-  const put = (key: string, value: unknown): void => localStorage.setItem(`kardex.demo.laboral.${key}`, JSON.stringify(value));
-  if (Array.isArray(laboralSec['adscripciones'])) put('adscripciones', laboralSec['adscripciones'].map((a: any) => ({ placa: val(a.numeroPlaca), institucion: desc(a.institucionAdscripcion), dependencia: desc(a.dependenciaAdscripcion), entidad: desc(a.entidadAdscripcion), municipio: desc(a.municipioAdscripcion), jerarquia: desc(a.jerarquia), estatus: desc(a.estatusAdscripcion) })));
-  if (Array.isArray(laboralSec['licenciasPortacionArma'])) put('armas', laboralSec['licenciasPortacionArma'].map((a: any) => ({ tipo: desc(a.tipoArma), licencia: val(a.numeroLicencia), fecha: d(a.fechaLicencia), vigencia: d(a.fechaVigencia) })));
+  const put = (key: string, value: unknown): void => { const k=`kardex.demo.laboral.${key}`; if (!preferirLocal || localStorage.getItem(k)===null) localStorage.setItem(k,JSON.stringify(value)); };
+  const a= laboralSec['adscripcionLaboral'];
+  if(a && typeof a==='object') { const c=a.cargo ?? {}; put('adscripciones',[{fechaInicioAdscripcion:d(a.fechaInicioAdscripcion),fechaFinAdscripcion:d(a.fechaFinAdscripcion),placa:val(c.numeroPlaca),institucion:desc(a.institucionAdscripcion ?? a.idInstitucionAdscripcion),dependencia:desc(a.dependenciaAdscripcion ?? a.idDependenciaAdscripcion),estatus:desc(a.estatusAdscripcion ?? a.idEstatusAdscripcion),entidad:desc(a.entidadAdscripcion),municipio:desc(a.municipioAdscripcion),jerarquia:desc(c.jerarquia ?? c.idJerarquia)}]); put('regimen',desc(c.regimenLaboral ?? c.idRegimenLaboral));put('situacion',desc(c.situacionLaboral ?? c.idSituacionLaboral));put('fechaCargo',d(c.fechaInicioCargo));put('fechaFinCargo',d(c.fechaFinCargo)); }
+  if (Array.isArray(laboralSec['adscripciones'])) put('adscripciones', laboralSec['adscripciones'].map((a: any) => ({ fechaInicioAdscripcion: d(a.fechaInicioAdscripcion), placa: val(a.numeroPlaca), institucion: desc(a.institucionAdscripcion), dependencia: desc(a.dependenciaAdscripcion), entidad: desc(a.entidadAdscripcion), municipio: desc(a.municipioAdscripcion), jerarquia: desc(a.jerarquia), estatus: desc(a.estatusAdscripcion) })));
+  if (Array.isArray(laboralSec['licenciasPortacionArma'])) put('armas', laboralSec['licenciasPortacionArma'].map((a: any) => ({ tipo: desc(a.tipoArma ?? a.idTipoArma), licencia: val(a.numeroLicencia), fecha: d(a.fechaLicencia), vigencia: d(a.fechaVigencia) })));
   const situacion = laboralSec['situacionCondicionLaboral'] ?? {};
   const vigentes = situacion['condicionesVigentes'] ?? {};
   if (vigentes['regimenLaboral']) put('regimen', desc(vigentes.regimenLaboral));
   if (vigentes['situacionLaboral']) put('situacion', desc(vigentes.situacionLaboral));
   if (vigentes['fechaInicioCargoActual']) put('fechaCargo', d(vigentes.fechaInicioCargoActual));
-  const ingreso = situacion['ingresoInstitucion'] ?? {};
+  const ingreso = laboralSec['ingresoInstitucion'] ?? situacion['ingresoInstitucion'] ?? {};
   if (ingreso['fechaIngresoInicial']) { put('ingreso', d(ingreso.fechaIngresoInicial)); put('ingresoRegistrado', true); }
   if (Array.isArray(ingreso['reingresos'])) put('reingresos', ingreso['reingresos'].map((r: any) => d(r.fechaReingreso)));
-  if (Array.isArray(situacion['jornadas'])) put('jornadas', situacion['jornadas'].map((j: any) => `${desc(j.jornadaTurno)} · ${val(j.horaEntrada)}–${val(j.horaSalida)} · Descanso: ${(j.diasDescanso ?? []).map(desc).join(', ')}`));
+  // No perder la fecha capturada localmente si el DTO temporal antiguo no la devuelve.
+  const jornadas = laboralSec['jornadas'] ?? situacion['jornadas'];
+  if (Array.isArray(jornadas)) {
+    const anteriores = conservarVigenciasLocales ? laboral<unknown[]>('jornadas', []) : [];
+    put('jornadas', jornadas.map((raw: unknown) => {
+      const j = jornadaCompatible(raw);
+      const coincidencias = [...new Set(anteriores.filter(a=>claveJornada(a)===claveJornada(raw)).map(a=>fechaIso(jornadaCompatible(a).fechaVigencia)).filter(Boolean))];
+      const fecha = fechaIso(j.fechaVigencia) ?? (coincidencias.length===1 ? coincidencias[0] : null);
+      return `${j.jornadaTurno?.descripcion ?? ''} · ${j.horaEntrada ?? ''}–${j.horaSalida ?? ''} · Descanso: ${j.diasDescanso.map(v=>v?.descripcion ?? '').join(', ')}${fecha ? ' · Vigencia: '+fecha : ''}`;
+    }));
+  }
   const percepciones = laboralSec['percepcionesVacacionesNomina']?.percepciones?.[0];
-  if (percepciones) { if (percepciones.diasVacacionesAnuales != null) put('vacaciones', String(percepciones.diasVacacionesAnuales)); if (percepciones.mecanismoFinanciamiento) put('mecanismoFinanciamiento', desc(percepciones.mecanismoFinanciamiento)); }
+  if (percepciones) { if (percepciones.diasVacacionesAnuales != null) put('vacaciones', String(percepciones.diasVacacionesAnuales)); if (percepciones.mecanismoFinanciamiento ?? percepciones.idMecanismoFinanciamiento) put('mecanismoFinanciamiento', desc(percepciones.mecanismoFinanciamiento ?? percepciones.idMecanismoFinanciamiento)); if(percepciones.porcentajePrimaVacacional!=null)put('primaVacacional',String(percepciones.porcentajePrimaVacacional)); if(percepciones.otrasPrestacionesEconomicas!=null)put('otrasPrestaciones',val(percepciones.otrasPrestacionesEconomicas)); }
   const seguridad = laboralSec['seguridadSocialPrestaciones'];
+  if (seguridad && typeof seguridad === 'object') {
+    const sv=seguridad.saludSeguroVida ?? {}, vr=seguridad.viviendaRetiro ?? {}, ap=seguridad.apoyosSocialesFamiliaresEducativos ?? {};
+    for(const [key,value] of Object.entries({institucionSocial:desc(sv.institucionSeguridadSocial ?? sv.idInstitucionSeguridadSocial),institucionVivienda:desc(vr.institucionVivienda ?? vr.idInstitucionVivienda),tipoVivienda:desc(vr.tipoVivienda ?? vr.idTipoVivienda),polizaSeguroVida:val(sv.numeroPolizaSeguroVida),tipoApoyoFamiliares:desc(ap.tipoApoyoFamiliares ?? ap.idTipoApoyoFamiliares),tipoBecaPersonal:desc(ap.tipoBecaPersonal ?? ap.idTipoBecaPersonal),tipoBecaHijos:desc(ap.tipoBecaHijasHijos ?? ap.idTipoBecaHijasHijos)}))if(value)put(key,value);
+    for(const [key,value] of Object.entries({seguroVida:sv.cuentaConSeguroVida,riesgosTrabajo:sv.cuentaConCoberturaRiesgosTrabajo,fondoRetiro:vr.cuentaConFondoRetiro,apoyosFamiliares:ap.cuentaConApoyosFamiliares,becaPersonal:ap.cuentaConBecasPersonal,becaHijos:ap.cuentaConBecasHijasHijos,guarderia:ap.cuentaConPrestacionGuarderia,valesDespensa:ap.cuentaConValesDespensa}))if(typeof value==='boolean')put(key,value?'si':'no');
+  }
   if (seguridad && typeof seguridad === 'object') for (const key of ['institucionSocial', 'numeroSeguridadSocial', 'tipoPrestacion', 'institucionVivienda', 'tipoVivienda']) if (typeof seguridad[key] === 'string') put(key, seguridad[key]);
 }
