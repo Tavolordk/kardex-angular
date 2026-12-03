@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { idUsuarioValido, errorCambioUsuario } from '../domain/proteccion-cuenta';
 import { GetCurrentSessionUseCase } from '../../auth/application/get-current-session.use-case';
 
 export interface UsuarioListado {
@@ -46,18 +47,22 @@ export class UsuariosApiService {
   }
 
   guardar(usuario: GuardarUsuario) {
-    return this.post<{ idUsuario: number }>('new-user', usuario);
+    return this.post<{ idUsuario: number }>('new-user', usuario, { id: usuario.idUsuario, permiteAlta: true });
   }
 
   revocar(idUsuario: number) {
-    return this.post<{ bajaRealizada: boolean; activo: boolean }>('revoke-user', { idUsuario });
+    return this.post<{ bajaRealizada: boolean; activo: boolean }>('revoke-user', { idUsuario }, { id: idUsuario });
   }
 
-  private async post<T>(ruta: string, campos: object): Promise<T> {
+  private async post<T>(ruta: string, campos: object, objetivo?: { id: unknown; permiteAlta?: boolean }): Promise<T> {
     const sesion = this.sesion.execute();
-    const idUsuarioEjecutor = Number(sesion?.userId);
-    if (!sesion?.accessToken || !Number.isInteger(idUsuarioEjecutor) || idUsuarioEjecutor < 1 || idUsuarioEjecutor > 2147483647) {
+    const idUsuarioEjecutor = idUsuarioValido(sesion?.userId);
+    if (!sesion?.accessToken || idUsuarioEjecutor === null) {
       throw new Error('La sesión no contiene un identificador de usuario válido.');
+    }
+    if (objetivo) {
+      const error = errorCambioUsuario(idUsuarioEjecutor, objetivo.id, objetivo.permiteAlta);
+      if (error) throw new Error(error);
     }
     const headers = { Authorization: `Bearer ${sesion.accessToken}` };
     try {

@@ -8,6 +8,7 @@ import { SidebarComponent } from '../../../../../shared/layout/sidebar/sidebar.c
 import { SectionHeaderComponent } from '../../../../../shared/ui/section-header/section-header.component';
 import { UsuariosIconsComponent } from './usuarios-icons.component';
 
+import { esCuentaActual, errorCambioUsuario, idUsuarioValido } from '../../../domain/proteccion-cuenta';
 import { UsuariosApiService, UsuarioListado } from '../../../infrastructure/usuarios-api.service';
 
 interface OpcionUsuario { id: number; descripcion: string; }
@@ -65,7 +66,8 @@ export class UsuariosPageComponent {
   private readonly fb = inject(FormBuilder).nonNullable;
 
   private readonly api = inject(UsuariosApiService);
-  readonly session = inject(GetCurrentSessionUseCase).execute();
+  private readonly obtenerSesion = inject(GetCurrentSessionUseCase);
+  readonly session = this.obtenerSesion.execute();
   readonly sidebarOpen = signal(typeof window !== 'undefined' && window.innerWidth > 900);
   readonly usuarios = signal<UsuarioListado[]>([]);
   readonly busqueda = signal('');
@@ -109,6 +111,30 @@ export class UsuariosPageComponent {
     });
   });
 
+  esMiCuenta(usuario: UsuarioListado): boolean {
+    return esCuentaActual(this.obtenerSesion.execute()?.userId, usuario.idUsuario);
+  }
+
+  sesionIdentificada(): boolean {
+    const actual = this.obtenerSesion.execute();
+    return !!actual?.accessToken && esCuentaActual(actual.userId, this.session?.userId);
+  }
+
+  puedeAdministrar(usuario: UsuarioListado): boolean {
+    return this.sesionIdentificada() && idUsuarioValido(usuario.idUsuario) !== null && !this.esMiCuenta(usuario);
+  }
+
+  private validarCambio(objetivo: unknown, permiteAlta = false): string | null {
+    if (!this.sesionIdentificada()) return 'No se pudo identificar la sesión actual. Vuelve a iniciar sesión.';
+    return errorCambioUsuario(this.obtenerSesion.execute()?.userId, objetivo, permiteAlta);
+  }
+
+  private permitirAbrir(objetivo: unknown, permiteAlta = false): boolean {
+    const error = this.validarCambio(objetivo, permiteAlta);
+    if (error) { this.aviso.set(error); return false; }
+    return true;
+  }
+
   getNombreCompleto(usuario: UsuarioListado): string {
     return [usuario.nombre, usuario.primerApellido, usuario.segundoApellido].filter(Boolean).join(' ');
   }
@@ -121,6 +147,7 @@ export class UsuariosPageComponent {
   cambiarRol(event: Event): void { this.filtroRol.set((event.target as HTMLSelectElement).value); }
 
   abrirRegistro(): void {
+    if (!this.permitirAbrir(null, true)) return;
     this.editando.set(null);
     this.formulario.reset();
     this.prepararFormulario();
@@ -128,6 +155,7 @@ export class UsuariosPageComponent {
   }
 
   abrirEdicion(usuario: UsuarioListado): void {
+    if (!this.permitirAbrir(usuario.idUsuario)) return;
     this.editando.set(usuario);
     this.formulario.reset({
       nombre: usuario.nombre ?? '', primerApellido: usuario.primerApellido ?? '',
@@ -140,6 +168,7 @@ export class UsuariosPageComponent {
   }
 
   abrirEliminacion(usuario: UsuarioListado): void {
+    if (!this.permitirAbrir(usuario.idUsuario)) return;
     this.errorFormulario.set('');
     this.porEliminar.set(usuario);
     this.modal.set('eliminar');
@@ -195,6 +224,8 @@ export class UsuariosPageComponent {
     this.enviado.set(true);
     const f = this.formulario.getRawValue();
     const actual = this.editando();
+    const error = this.validarCambio(actual ? actual.idUsuario : null, actual === null);
+    if (error) { this.errorFormulario.set(error); return; }
     if (this.formulario.invalid || !f.nombre.trim() || !f.primerApellido.trim() || !ROLES_ASIGNABLES.some(r => String(r.id) === f.rol)
       || (f.entidad !== '' && !ENTIDADES.some(e => String(e.id) === f.entidad))) {
       this.formulario.markAllAsTouched();
@@ -215,6 +246,8 @@ export class UsuariosPageComponent {
   async eliminarUsuario(): Promise<void> {
     const usuario = this.porEliminar();
     if (!usuario || this.guardando()) return;
+    const error = this.validarCambio(usuario.idUsuario);
+    if (error) { this.errorFormulario.set(error); return; }
     await this.ejecutarCambio(async () => {
       const resultado = await this.api.revocar(usuario.idUsuario);
       if (!resultado.bajaRealizada && resultado.activo !== false) {

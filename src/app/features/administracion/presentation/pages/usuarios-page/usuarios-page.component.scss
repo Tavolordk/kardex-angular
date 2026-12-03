@@ -397,3 +397,90 @@ button:focus-visible { outline: 2px solid #7c95ac; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .usuarios-primary-button, .usuarios-icon-button { transition: none; }
 }
+
+
+/* La cuenta de la sesión actual no tiene acciones de modificación. */
+.usuarios-table tbody tr.usuarios-current-row,
+.usuarios-table tbody tr.usuarios-current-row:hover {
+  background: #e9eff4 !important;
+}
+.user-copy .usuarios-my-account {
+  color: #425b70;
+  font: 600 11px/16px var(--font-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.usuarios-protected {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(93,107,126,.12);
+  color: #425b70;
+  cursor: help;
+  --usuarios-icon-size: 17px;
+}
+.usuarios-protected:focus-visible {
+  outline: 2px solid #7c95ac;
+  outline-offset: 2px;
+}
+.usuarios-protected-tooltip {
+  position: absolute;
+  z-index: 5;
+  right: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: 270px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #354555;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(27,34,43,.18);
+  font: 600 11px/16px var(--font-body);
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.usuarios-protected-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 5px solid transparent;
+  border-left-color: #354555;
+}
+.usuarios-protected:hover .usuarios-protected-tooltip,
+.usuarios-protected:focus .usuarios-protected-tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+@media (max-width: 1250px) {
+  .usuarios-protected-tooltip {
+    right: auto;
+    left: 0;
+    top: auto;
+    bottom: calc(100% + 8px);
+    transform: none;
+    width: min(250px, calc(100vw - 88px));
+  }
+  .usuarios-protected-tooltip::after {
+    left: 11px;
+    top: 100%;
+    transform: none;
+    border-left-color: transparent;
+    border-top-color: #354555;
+  }
+}
+@media (pointer: coarse) {
+  .usuarios-protected { width: 44px; height: 44px; }
+}
+.usuarios-actions .usuarios-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}

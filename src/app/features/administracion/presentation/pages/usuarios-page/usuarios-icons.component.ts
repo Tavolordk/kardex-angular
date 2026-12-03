@@ -31,6 +31,12 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
           <path d="M7.33329 11L10.0833 13.75L14.6666 8.25M11 2.75L18.3333 6.41667V11.9167C18.3333 15.5833 11 19.25 11 19.25C11 19.25 3.66663 15.5833 3.66663 11.9167V6.41667L11 2.75Z" stroke="#5D6B7E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       }
+      @case ('lock') {
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="3.5" y="7.5" width="11" height="8" rx="2" stroke="currentColor" stroke-width="1.7" />
+          <path d="M5.5 7.5V5a3.5 3.5 0 0 1 7 0v2.5M9 10.7v1.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+      }
       @case ('search') {
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path d="M15.75 15.75L12 12M13.5 7.5C13.5 9.0913 12.8679 10.6174 11.7426 11.7426C10.6174 12.8679 9.0913 13.5 7.5 13.5C5.9087 13.5 4.38258 12.8679 3.25736 11.7426C2.13214 10.6174 1.5 9.0913 1.5 7.5C1.5 5.9087 2.13214 4.38258 3.25736 3.25736C4.38258 2.13214 5.9087 1.5 7.5 1.5C9.0913 1.5 10.6174 2.13214 11.7426 3.25736C12.8679 4.38258 13.5 5.9087 13.5 7.5Z" stroke="#5D6B7E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
@@ -50,5 +56,5 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `
 })
 export class UsuariosIconsComponent {
-  readonly name = input.required<'info' | 'user' | 'edit-large' | 'shield' | 'search' | 'edit' | 'trash'>();
+  readonly name = input.required<'info' | 'user' | 'edit-large' | 'shield' | 'lock' | 'search' | 'edit' | 'trash'>();
 }

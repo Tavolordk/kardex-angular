@@ -14,13 +14,14 @@
             <h2>Usuarios del sistema</h2>
             <p>Consulta y administra las cuentas, los roles y los permisos de acceso al sistema.</p>
           </div>
-          <button type="button" class="usuarios-primary-button" [disabled]="cargando()" (click)="abrirRegistro()"><span aria-hidden="true">+</span> Registrar usuarios</button>
+          <button type="button" class="usuarios-primary-button" [disabled]="cargando() || !sesionIdentificada()" (click)="abrirRegistro()"><span aria-hidden="true">+</span> Registrar usuarios</button>
         </header>
 
         <div class="usuarios-notice">
           <app-usuarios-icon name="info" />
-          <p>Las opciones y acciones disponibles dependen de los roles y permisos asignados a tu cuenta.</p>
+          <p>Las opciones y acciones disponibles dependen de los roles y permisos asignados a tu cuenta. No puedes editar ni revocar tu propia cuenta.</p>
         </div>
+        @if (!sesionIdentificada()) { <p role="alert" class="usuarios-feedback">No se pudo identificar la sesión actual. Vuelve a iniciar sesión para administrar usuarios.</p> }
         <div class="usuarios-stats" aria-label="Indicadores de usuarios">
           <article class="usuarios-stat">
             <span class="usuarios-stat-icon"><app-usuarios-icon name="user" /></span>
@@ -57,19 +58,26 @@
               <thead><tr><th scope="col">USUARIO</th><th scope="col">CONTACTO</th><th scope="col">ROL</th><th scope="col">ENTIDAD</th><th scope="col">ACCIONES</th></tr></thead>
               <tbody>
                 @for (usuario of filtrados(); track usuario.idUsuario) {
-                  <tr>
+                  <tr [class.usuarios-current-row]="esMiCuenta(usuario)">
                     <td class="user-cell" data-label="Usuario">
                       <div class="user-identity">
                         <span class="user-avatar">{{ getIniciales(usuario) }}</span>
-                        <div class="user-copy"><strong>{{ getNombreCompleto(usuario) }}</strong><small>Núm. de empleado: {{ usuario.numeroEmpleado || 'Sin registrar' }}</small></div>
+                        <div class="user-copy"><strong>{{ getNombreCompleto(usuario) }}</strong><small>Núm. de empleado: {{ usuario.numeroEmpleado || 'Sin registrar' }}</small>@if (esMiCuenta(usuario)) { <span class="usuarios-my-account">Mi cuenta · Sesión actual</span> }</div>
                       </div>
                     </td>
                     <td class="contact-cell" data-label="Contacto"><div class="user-copy"><span>{{ usuario.correoElectronico || 'Sin correo' }}</span><small>{{ usuario.celular || 'Sin celular' }}</small></div></td>
                     <td class="role-cell" data-label="Rol"><span class="usuarios-role">{{ usuario.rolUsuario }}</span></td>
                     <td class="state-cell" data-label="Entidad">{{ usuario.entidad || 'Sin registrar' }}</td>
                     <td class="actions-cell" data-label="Acciones">
-                      <div class="usuarios-actions"><button type="button" class="usuarios-icon-button" [attr.aria-label]="'Editar a ' + getNombreCompleto(usuario)" [attr.title]="'Editar a ' + getNombreCompleto(usuario)" [disabled]="cargando()" (click)="abrirEdicion(usuario)"><app-usuarios-icon name="edit" /></button>
-                      <button type="button" class="usuarios-icon-button usuarios-icon-button--delete" [attr.aria-label]="'Eliminar a ' + getNombreCompleto(usuario)" [attr.title]="'Eliminar a ' + getNombreCompleto(usuario)" [disabled]="cargando()" (click)="abrirEliminacion(usuario)"><app-usuarios-icon name="trash" /></button></div>
+                      @if (esMiCuenta(usuario)) {
+                        <span class="usuarios-protected" tabindex="0" role="img" aria-label="Cuenta propia: acciones no disponibles" aria-describedby="usuarios-self-tooltip">
+                          <app-usuarios-icon name="lock" />
+                          <span id="usuarios-self-tooltip" class="usuarios-protected-tooltip" role="tooltip">EL PROPIETARIO NO TIENE PERMISOS PARA EDITARSE O ELIMINARSE A SÍ MISMO</span>
+                        </span>
+                      } @else {
+                      <div class="usuarios-actions"><button type="button" class="usuarios-icon-button" [attr.aria-label]="'Editar a ' + getNombreCompleto(usuario)" [attr.title]="'Editar a ' + getNombreCompleto(usuario)" [disabled]="cargando() || !puedeAdministrar(usuario)" (click)="abrirEdicion(usuario)"><app-usuarios-icon name="edit" /></button>
+                      <button type="button" class="usuarios-icon-button usuarios-icon-button--delete" [attr.aria-label]="'Eliminar a ' + getNombreCompleto(usuario)" [attr.title]="'Eliminar a ' + getNombreCompleto(usuario)" [disabled]="cargando() || !puedeAdministrar(usuario)" (click)="abrirEliminacion(usuario)"><app-usuarios-icon name="trash" /></button></div>
+                      }
                     </td>
                   </tr>
                 } @empty {
