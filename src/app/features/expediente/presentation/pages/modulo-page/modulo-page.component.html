@@ -6,9 +6,10 @@
   <div class="exp-layout">
     <app-sidebar [open]="sidebarOpen()" (toggled)="toggleSidebar()" />
     @if (sidebarOpen()) { <button class="exp-backdrop" type="button" aria-label="Cerrar menú" (click)="closeMobileSidebar()"></button> }
-    <main class="exp-main">
+    <main class="exp-main" [class.consulta-readonly]="readOnly">
       <button class="exp-mobile" type="button" aria-label="Abrir menú principal" (click)="toggleSidebar()">☰</button>
       <app-section-header [title]="modulo().title" [subtitle]="modulo().subtitle" [showBadges]="true" />
+      @if (readOnly) { <p class="exp-local-notice">Información registrada · Solo lectura</p> }
       <div class="exp-back"><button type="button" (click)="goToMenu()">‹ Apartados del expediente</button>
         <button type="button" [attr.aria-expanded]="showHelp()" (click)="toggleHelp()">{{ showHelp() ? 'Ocultar ayuda y progreso' : 'Mostrar ayuda y progreso' }}</button>
       </div>
@@ -69,65 +70,67 @@
                   <header class="exp-group-heading">
                     <div>@if (group.key !== activeTab()) { <h3>{{ group.label }}</h3> }<p>{{ group.description }}</p></div>
                     @if (group.repeatable && !showInitialInline(group)) {
-                      <button type="button" class="exp-primary exp-primary--small" (click)="openModal(group)">+ {{ group.button || 'Agregar registro' }}</button>
+                      @if (!readOnly) { <button type="button" class="exp-primary exp-primary--small" (click)="openModal(group)">+ {{ group.button || 'Agregar registro' }}</button> }
                     }
                   </header>
                   @if (group.documents && !group.fields.length) {
-                    @for (bucket of documentBuckets; track bucket; let i = $index) {
+                    @for (training of trainingGroups(); track training.key) {
                       <div class="exp-upload-block">
-                        <h4>{{ i === 0 ? 'Documentos de formación inicial' : 'Documentos de formación continua' }}</h4>
-                        <span class="exp-required">Documento probatorio</span>
-                        <label class="exp-dropzone">+ Cargar archivo <small>PDF o JPG, máx. 5 MB</small>
-                          <input type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" multiple (change)="onFileInput($event,bucket)" />
-                        </label>
-                        <div class="exp-files">
-                          @for (file of fileList(bucket); track file.id) {
-                            <div class="exp-file"><span>▤ {{ file.name }} <small>{{ formatFileSize(file.size) }}</small></span>
-                              <div><button type="button" (click)="openFile(file.id)" [attr.aria-label]="'Ver '+file.name">Ver</button>
-                                <button type="button" (click)="removeFile(bucket,file.id)" [attr.aria-label]="'Eliminar '+file.name">Eliminar</button></div>
+                        <h4>Documentos de {{ training.label.toLowerCase() }}</h4>
+                        @for (row of entries(training); track row.id) {
+                          @if (row.values['formacion'] === 'si') {
+                            <div class="exp-file exp-document-card">
+                              <div><strong>{{ tableLabel(training,'tipo',row.values['tipo']) }}</strong>
+                                <small>{{ documentName(row.values) || 'Sin documento seleccionado' }}</small>
+                                @if (documentName(row.values)) { <small>{{ documentStatus(row.values) }}</small> }
+                              </div>
+                              <div class="exp-document-actions">
+                                @if (canPreviewDocument(row.values)) { <button type="button" (click)="previewDocument(row.values)">Ver</button> }
+                                <button type="button" (click)="openModal(training,row)">{{ readOnly ? 'Ver detalle' : (documentName(row.values) ? 'Editar documento' : 'Adjuntar documento') }}</button>
+                              </div>
                             </div>
                           }
-                        </div>
+                        } @empty { <p class="exp-empty">Registre primero la formación para adjuntar su comprobante.</p> }
                       </div>
                     }
-                    <p class="exp-footnote">Los archivos solo están disponibles mientras permanezca abierta esta página. Para guardarlos permanentemente se requiere un servicio de carga de documentos.</p>
+                    @if (!readOnly) { <p class="exp-footnote">Cada archivo queda asociado a su registro de formación. En localhost se permite una ruta de escritorio de prueba; el archivo no se transfiere al servidor.</p> }
                   } @else {
                     @if (!group.repeatable || showInitialInline(group)) {
                       <div class="exp-form-grid" [class.exp-form-grid--wide]="group.key === 'bajas'">
                         @for (field of group.fields; track field.key) {
                           @if (fieldVisible(field, state().forms[group.key] || {})) {
                             @if (field.headingBefore) { <h4 class="exp-subtitle exp-form-grid-heading">{{ field.headingBefore }}</h4> }
-                            <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
-                              <span>{{ field.label }} @if (field.required) { <b aria-label="Obligatorio">*</b> }</span>
-                              @if (field.catalogoCaptura; as clave) {
-                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
-                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+                            <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'" [class.exp-field--long]="field.type !== 'textarea' && field.label.length >= 34">
+                              <span class="exp-field-label">{{ field.label }}@if (!readOnly && fieldRequired(field)) {<b aria-label="Obligatorio">&nbsp;*</b>}</span>
+                              @if (readOnly) { <input [value]="consultaValor(field,inlineFieldValue(group.key,field.key))" readonly /> } @else if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="readOnly || (!captura.opciones(clave).length)" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'SIN DATOS (pendiente)' }}</option>
                     @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
                   </select>
                 } @else if (field.catalogo) {
-                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
-                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                  <select [disabled]="readOnly || (!catalogValues(field).length)" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'SIN DATOS (pendiente)') }}</option>
                     @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
                   </select>
                               } @else {
                               @switch (field.type) {
                                 @case ('yesno') {
-                                  <select [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)">
+                                  <select [disabled]="readOnly" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)">
                                     <option value="">Seleccione...</option><option value="si">Sí</option><option value="no">No</option>
                                   </select>
                                 }
                                 @case ('textarea') {
-                                  <textarea appInputCase rows="3" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)" [placeholder]="field.placeholder || 'Escriba la descripción'"></textarea>
+                                  <textarea [disabled]="readOnly" appInputCase rows="3" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)" [placeholder]="field.placeholder || 'Escriba la descripción'"></textarea>
                                 }
                                 @default {
-                                  <input appInputCase [type]="field.type || 'text'" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.max]="field.max ?? null"
+                                  <input [disabled]="readOnly" appInputCase [type]="field.type || 'text'" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.max]="field.max ?? null"
                                     [attr.step]="field.type === 'number' ? 'any' : null" [readOnly]="field.key === 'imc'"
                                     [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)"
                                     [placeholder]="field.placeholder || (field.type === 'text' ? 'Ingrese la información' : '')" />
                                 }
                               }
                               }
-                              @if (field.hint) { <small>{{ field.hint }}</small> }
+                              @if (!readOnly && field.hint) { <small>{{ field.hint }}</small> }
                               @if (fieldInvalid(group.key,field)) { <em>Verifique el dato obligatorio o su formato.</em> }
                             </label>
                           }
@@ -139,20 +142,20 @@
                             <h4 class="exp-subtitle">{{ section.title }}</h4>
                             <div class="exp-form-grid">
                               @for (field of section.fields; track field.key) {
-                                <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
-                                  <span>{{ field.label }} @if(field.required){ <b>*</b> }</span>
-                                  @if (field.catalogoCaptura; as clave) {
-                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
-                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+                                <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'" [class.exp-field--long]="field.type !== 'textarea' && field.label.length >= 34">
+                                  <span class="exp-field-label">{{ field.label }}@if (!readOnly && fieldRequired(field)) {<b aria-label="Obligatorio">&nbsp;*</b>}</span>
+                                  @if (readOnly) { <input [value]="consultaValor(field,inlineFieldValue(group.key,field.key))" readonly /> } @else if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="readOnly || (!captura.opciones(clave).length)" [ngModel]="captura.valor(clave,inlineFieldValue(group.key,field.key),!!field.required)" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'SIN DATOS (pendiente)' }}</option>
                     @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
                   </select>
                 } @else if (field.catalogo) {
-                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
-                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                  <select [disabled]="readOnly || (!catalogValues(field).length)" [ngModel]="selectedId(field,inlineFieldValue(group.key,field.key))" (ngModelChange)="onInlineField(group,field,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'SIN DATOS (pendiente)') }}</option>
                     @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
                   </select>
-                                  } @else if (field.type === 'textarea') {<textarea appInputCase rows="3" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)"></textarea>}
-                                  @else {<input appInputCase [type]="field.type || 'text'" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.step]="field.type === 'number' ? 'any' : null"/>}
+                                  } @else if (field.type === 'textarea') {<textarea [disabled]="readOnly" appInputCase rows="3" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)"></textarea>}
+                                  @else {<input [disabled]="readOnly" appInputCase [type]="field.type || 'text'" [ngModel]="inlineFieldValue(group.key,field.key)" (ngModelChange)="onInlineField(group,field,$event)" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.step]="field.type === 'number' ? 'any' : null"/>}
                                   @if (fieldInvalid(group.key,field)) { <em>Revise este campo.</em> }
                                 </label>
                               }
@@ -160,45 +163,55 @@
                           }
                         }
                       }
-                      <button class="exp-secondary" type="button" (click)="saveCurrentGroup(group)">{{ group.repeatable ? '+ Agregar registro' : 'Guardar apartado' }}</button>
+                      @if (documentVisible(group, state().forms[group.key] || {})) {
+        <div class="exp-upload-block exp-document-upload">
+          <h4>Documento probatorio @if (documentRequired(group, state().forms[group.key] || {})) {<b aria-label="Obligatorio">&nbsp;*</b>}</h4>
+          @if (!readOnly) { <label class="exp-dropzone">{{ documentName(state().forms[group.key] || {}) ? 'Cambiar archivo' : '+ Seleccionar archivo' }}<small>PDF o JPG, máx. 5 MB</small>
+            <input [disabled]="readOnly" type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" (change)="onFileInput($event,group)" />
+          </label> }
+          @if (documentName(state().forms[group.key] || {})) {
+            <div class="exp-file exp-document-card"><div><strong>{{ documentName(state().forms[group.key] || {}) }}</strong>
+              <small>{{ documentSize(state().forms[group.key] || {}) }}</small><small>{{ documentStatus(state().forms[group.key] || {}) }}</small></div>
+              <div class="exp-document-actions">
+                @if (canPreviewDocument(state().forms[group.key] || {})) { <button type="button" (click)="previewDocument(state().forms[group.key] || {})">Ver</button> }
+                @if (!readOnly) { <button type="button" (click)="removeDocument(group)">Quitar</button> }
+              </div>
+            </div>
+          }
+          @if (!readOnly) { <p class="exp-footnote">El nombre y tamaño se obtienen automáticamente. La ruta se asignará cuando el servidor confirme la carga.</p> }
+        </div>
+      }
+                      @if (!readOnly) { <button class="exp-secondary" type="button" (click)="saveCurrentGroup(group)">{{ group.repeatable ? '+ Agregar registro' : 'Guardar apartado' }}</button> }
                     }
                     @if (entries(group).length > 0) {
                       <div class="exp-table-scroll"><table class="exp-table">
-                        <thead><tr>@for (key of group.columns || []; track key){<th>{{ nameFor(group,key) }}</th>}<th>Acciones</th></tr></thead>
+                        <thead><tr>@for (key of group.columns || []; track key){<th>{{ nameFor(group,key) }}</th>}@if (group.documents) { <th>Documento</th> }<th>Acciones</th></tr></thead>
                         <tbody>
                           @for (row of entries(group); track row.id) {
                             <tr>@for (key of group.columns || []; track key){<td>{{ tableLabel(group,key,row.values[key]) }}</td>}
-                              <td class="exp-table-actions"><button type="button" (click)="openModal(group,row)" [attr.aria-label]="'Editar '+group.label">Editar</button>
-                                <button type="button" (click)="deleteRecord(group,row)" [attr.aria-label]="'Eliminar '+group.label">Eliminar</button></td></tr>
+                              @if (group.documents) { <td>@if (documentName(row.values)) { <strong>{{ documentName(row.values) }}</strong><br/><small>{{ documentStatus(row.values) }}</small> } @else { — }</td> }
+                              <td class="exp-table-actions"><button type="button" (click)="openModal(group,row)" [attr.aria-label]="'Editar '+group.label">{{ readOnly ? 'Ver detalle' : 'Editar' }}</button>
+                                @if (!readOnly) { <button type="button" (click)="deleteRecord(group,row)" [attr.aria-label]="'Eliminar '+group.label">Eliminar</button> }</td></tr>
                           }
                         </tbody>
                       </table></div>
                     } @else if (group.repeatable && !showInitialInline(group)) {
-                      <p class="exp-empty">Sin registros. Utiliza «{{ group.button || 'Agregar registro' }}» para comenzar.</p>
+                      <p class="exp-empty">{{ readOnly ? 'Sin registros recibidos.' : ('Sin registros. Utiliza «' + (group.button || 'Agregar registro') + '» para comenzar.') }}</p>
                     }
-                    @if (group.documents && group.fields.length) {
-                      <div class="exp-upload-block">
-                        <h4>Documentos probatorios</h4>
-                        <label class="exp-dropzone">+ Cargar archivo <small>PDF o JPG, máx. 5 MB</small>
-                          <input type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" multiple (change)="onFileInput($event,group.key)" />
-                        </label>
-                        @for (file of fileList(group.key); track file.id) {<div class="exp-file"><span>{{ file.name }}</span><button type="button" (click)="removeFile(group.key,file.id)">Quitar</button></div>}
-                        <p class="exp-footnote">Los archivos seleccionados aún no se transfieren al servidor.</p>
-                      </div>
-                    }
+
                   }
                 </section>
               }
             </div>
             <footer class="exp-card-footer">
-              <div class="exp-card-footer__left"><button type="button" class="exp-draft" [disabled]="sincronizando()" (click)="saveDraft()">{{ sincronizando() ? 'Guardando…' : '▤ Guardar borrador' }}</button><button type="button" class="exp-clear" (click)="clearLocalCapture()">Borrar captura local</button></div>
+              <div class="exp-card-footer__left">@if (!readOnly) { <button type="button" class="exp-draft" [disabled]="sincronizando()" (click)="saveDraft()">{{ sincronizando() ? 'Guardando…' : editMode ? 'Conservar cambios' : '▤ Guardar borrador' }}</button> }@if (!readOnly && !editMode) { <button type="button" class="exp-clear" (click)="clearLocalCapture()">Borrar captura local</button> }</div>
               <div class="exp-navigation-actions">
                 @if (activeIndex() > 0) { <button type="button" class="exp-secondary" (click)="previousTab()">Anterior</button> }
                 <button type="button" class="exp-primary" (click)="nextTab()">{{ nextGroup() ? 'Siguiente: ' + nextGroup().label : 'Volver a los apartados' }}</button>
               </div>
             </footer>
           </article>
-          <p class="exp-local-notice">El guardado de los módulos nuevos es local; no equivale a un registro confirmado por el servidor.</p>
+          @if (!readOnly) { <p class="exp-local-notice">{{ editMode ? 'Edición del expediente: los cambios se conservan en esta sesión, sin enviarse al servidor.' : 'El guardado de los módulos nuevos es local; no equivale a un registro confirmado por el servidor.' }}</p> }
         </div>
       </div>
     </main>
@@ -207,44 +220,61 @@
 @if (selectedGroup(); as group) {
   <div class="exp-modal-backdrop" role="presentation" (click)="closeModal()" (keydown.escape)="onEscape()" tabindex="-1">
     <section class="exp-modal" role="dialog" aria-modal="true" [attr.aria-label]="group.label" (click)="$event.stopPropagation()">
-      <div class="exp-modal-head"><div><h2>{{ group.label }}</h2><small>{{ editId() ? 'Actualizar registro' : 'Agregar registro' }}</small></div><button type="button" aria-label="Cerrar formulario" (click)="closeModal()">×</button></div>
+      <div class="exp-modal-head"><div><h2>{{ group.label }}</h2><small>{{ readOnly ? 'Solo lectura' : (editId() ? 'Actualizar registro' : 'Agregar registro') }}</small></div><button type="button" aria-label="Cerrar formulario" (click)="closeModal()">×</button></div>
       @if (error()) { <p class="exp-alert exp-alert--error" role="alert">{{ error() }}</p> }
       <div class="exp-form-grid exp-modal-grid">
         @for (field of group.fields; track field.key) {
           @if (fieldVisible(field, modalValue())) {
-            <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'">
-              <span>{{ field.label }} @if(field.required){<b aria-label="Obligatorio">*</b>}</span>
-              @if (field.catalogoCaptura; as clave) {
-                  <select [disabled]="!captura.opciones(clave).length" [ngModel]="captura.valor(clave,modalValue()[field.key] || '',!!field.required)" (ngModelChange)="onModalField(field.key,$event)">
-                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>
+            <label class="exp-field" [class.exp-field--error]="fieldInvalid(group.key,field)" [class.exp-field--wide]="field.type === 'textarea'" [class.exp-field--long]="field.type !== 'textarea' && field.label.length >= 34">
+              <span class="exp-field-label">{{ field.label }}@if (!readOnly && fieldRequired(field)) {<b aria-label="Obligatorio">&nbsp;*</b>}</span>
+              @if (readOnly) { <input [value]="consultaValor(field,modalValue()[field.key] || '')" readonly /> } @else if (esFolioProcedimiento(field)) {
+                <select [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)" [disabled]="readOnly || (!foliosProcedimiento().length)">
+                  <option value="">{{ foliosProcedimiento().length ? 'Seleccione un procedimiento...' : 'Registre primero un procedimiento' }}</option>
+                  @for (folio of foliosProcedimiento(); track folio) { <option [value]="folio">{{ folio }}</option> }
+                </select>
+              } @else if (field.catalogoCaptura; as clave) {
+                  <select [disabled]="readOnly || (!captura.opciones(clave).length)" [ngModel]="captura.valor(clave,modalValue()[field.key] || '',!!field.required)" (ngModelChange)="onModalField(field.key,$event)">
+                    <option value="">{{ captura.opciones(clave).length ? 'Seleccione...' : 'SIN DATOS (pendiente)' }}</option>
                     @for (item of captura.opciones(clave); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }
                   </select>
                 } @else if (field.catalogo) {
-                  <select [disabled]="!catalogValues(field).length" [ngModel]="selectedId(field,modalValue()[field.key] || '')" (ngModelChange)="onModalField(field.key,$event)">
-                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'Catálogo sin opciones disponibles') }}</option>
+                  <select [disabled]="readOnly || (!catalogValues(field).length)" [ngModel]="selectedId(field,modalValue()[field.key] || '')" (ngModelChange)="onModalField(field.key,$event)">
+                    <option value="">{{ catalogLoading().includes(field.catalogo) ? 'Cargando catálogo...' : (catalogValues(field).length ? 'Seleccione...' : 'SIN DATOS (pendiente)') }}</option>
                     @for (item of catalogValues(field); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
                   </select>
               } @else {
               @switch (field.type) {
-                @case ('yesno') {<select [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)">
+                @case ('yesno') {<select [disabled]="readOnly" [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)">
                   <option value="">Seleccione...</option><option value="si">Sí</option><option value="no">No</option></select>}
-                @case ('textarea') {<textarea appInputCase rows="3" [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)"></textarea>}
-                @default {<input appInputCase [type]="field.type || 'text'" [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)" [placeholder]="field.placeholder || ''" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.max]="field.max ?? null" [attr.step]="field.type === 'number' ? 'any' : null" />}
+                @case ('textarea') {<textarea [disabled]="readOnly" appInputCase rows="3" [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)"></textarea>}
+                @default {<input [disabled]="readOnly" appInputCase [type]="field.type || 'text'" [ngModel]="modalValue()[field.key] || ''" (ngModelChange)="onModalField(field.key,$event)" [placeholder]="field.placeholder || ''" [attr.min]="field.type === 'date' ? '1900-01-01' : field.min ?? null" [attr.max]="field.max ?? null" [attr.step]="field.type === 'number' ? 'any' : null" />}
               }
               }
+              @if (!readOnly && field.hint) { <small>{{ field.hint }}</small> }
               @if (fieldInvalid(group.key,field)) { <em>Campo obligatorio o dato inválido.</em> }
             </label>
           }
         }
       </div>
-      @if (group.documents) {
-        <div class="exp-modal-files"><label class="exp-dropzone">+ Agregar documento <small>PDF o JPG, máx. 5 MB</small>
-          <input type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" multiple (change)="onFileInput($event,group.key,true)" />
-        </label>
-          @for (name of modalDocumentNames(); track $index; let i=$index) {<div class="exp-file"><span>{{name}}</span><button type="button" (click)="removeModalFile(i)">Quitar</button></div>}
+      @if (documentVisible(group, modalValue())) {
+        <div class="exp-upload-block exp-document-upload">
+          <h4>Documento probatorio @if (documentRequired(group, modalValue())) {<b aria-label="Obligatorio">&nbsp;*</b>}</h4>
+          @if (!readOnly) { <label class="exp-dropzone">{{ documentName(modalValue()) ? 'Cambiar archivo' : '+ Seleccionar archivo' }}<small>PDF o JPG, máx. 5 MB</small>
+            <input [disabled]="readOnly" type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" (change)="onFileInput($event,group,true)" />
+          </label> }
+          @if (documentName(modalValue())) {
+            <div class="exp-file exp-document-card"><div><strong>{{ documentName(modalValue()) }}</strong>
+              <small>{{ documentSize(modalValue()) }}</small><small>{{ documentStatus(modalValue()) }}</small></div>
+              <div class="exp-document-actions">
+                @if (canPreviewDocument(modalValue())) { <button type="button" (click)="previewDocument(modalValue())">Ver</button> }
+                @if (!readOnly) { <button type="button" (click)="removeDocument(group,true)">Quitar</button> }
+              </div>
+            </div>
+          }
+          @if (!readOnly) { <p class="exp-footnote">El nombre y tamaño se obtienen automáticamente. La ruta se asignará cuando el servidor confirme la carga.</p> }
         </div>
       }
-      <footer class="exp-modal-footer"><button type="button" class="exp-secondary" (click)="closeModal()">Cancelar</button><button type="button" class="exp-primary" (click)="submitModal()">{{ editId() ? 'Guardar cambios' : '+ Agregar' }}</button></footer>
+      <footer class="exp-modal-footer"><button type="button" class="exp-secondary" (click)="closeModal()">{{ readOnly ? 'Cerrar' : 'Cancelar' }}</button>@if (!readOnly) { <button type="button" class="exp-primary" (click)="submitModal()">{{ editId() ? 'Guardar cambios' : '+ Agregar' }}</button> }</footer>
     </section>
   </div>
 }

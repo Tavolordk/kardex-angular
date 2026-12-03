@@ -7,14 +7,14 @@
     }
     <main class="usuarios-main">
       <button type="button" class="usuarios-mobile-toggle" [attr.aria-expanded]="sidebarOpen()" aria-label="Abrir navegación" (click)="toggleSidebar()"><span></span><span></span><span></span></button>
-      <app-section-header title="Gestión de usuarios" subtitle="Captura inicial de información del personal policial" [showBadges]="false" />
+      <app-section-header title="Gestión de usuarios" subtitle="Administración de accesos a Kárdex" [showBadges]="false" />
       <div class="usuarios-content">
         <header class="usuarios-heading">
           <div>
             <h2>Usuarios del sistema</h2>
             <p>Consulta y administra las cuentas, los roles y los permisos de acceso al sistema.</p>
           </div>
-          <button type="button" class="usuarios-primary-button" (click)="abrirRegistro()"><span aria-hidden="true">+</span> Registrar usuarios</button>
+          <button type="button" class="usuarios-primary-button" [disabled]="cargando()" (click)="abrirRegistro()"><span aria-hidden="true">+</span> Registrar usuarios</button>
         </header>
 
         <div class="usuarios-notice">
@@ -24,42 +24,39 @@
         <div class="usuarios-stats" aria-label="Indicadores de usuarios">
           <article class="usuarios-stat">
             <span class="usuarios-stat-icon"><app-usuarios-icon name="user" /></span>
-            <div><h3>Usuarios activos</h3><strong>{{ activos() }}</strong><p>Cuentas con acceso al sistema</p></div>
+            <div><h3>Usuarios registrados</h3><strong>{{ total() }}</strong><p>Total del directorio</p></div>
           </article>
           <article class="usuarios-stat">
             <span class="usuarios-stat-icon"><app-usuarios-icon name="edit-large" /></span>
-            <div><h3>Capturistas</h3><strong>{{ capturistas() }}</strong><p>Registro y actualización de información</p></div>
+            <div><h3>Capturistas</h3><strong>{{ capturistas() }}</strong><p>En esta página</p></div>
           </article>
           <article class="usuarios-stat">
             <span class="usuarios-stat-icon"><app-usuarios-icon name="shield" /></span>
-            <div><h3>Supervisores</h3><strong>{{ supervisores() }}</strong><p>Revisión y validación de registros</p></div>
+            <div><h3>Supervisores</h3><strong>{{ supervisores() }}</strong><p>En esta página</p></div>
           </article>
         </div>
 
         <section class="usuarios-filtros" aria-label="Búsqueda y filtros">
           <div class="usuarios-field usuarios-field--buscar">
-            <label for="usuarios-buscar">Buscar usuario</label>
+            <label for="usuarios-buscar">Buscar en esta página</label>
             <div class="usuarios-search"><app-usuarios-icon name="search" /><input id="usuarios-buscar" type="search" [value]="busqueda()" (input)="cambiarBusqueda($event)" placeholder="Buscar por nombre, correo, teléfono o rol" autocomplete="off" /></div>
           </div>
           <div class="usuarios-field">
-            <label for="usuarios-perfil">Perfil</label>
-            <select id="usuarios-perfil" [value]="filtroPerfil()" (change)="cambiarPerfil($event)"><option value="Kárdex">Kárdex</option><option value="Todos">Todos</option></select>
-          </div>
-          <div class="usuarios-field">
             <label for="usuarios-rol">Rol</label>
-            <select id="usuarios-rol" [value]="filtroRol()" (change)="cambiarRol($event)"><option value="Todos">Todos</option><option value="Capturista">Capturista</option><option value="Supervisor">Supervisor</option></select>
+            <select id="usuarios-rol" [value]="filtroRol()" (change)="cambiarRol($event)"><option value="Todos">Todos</option>@for (rol of roles(); track rol) { <option [value]="rol">{{ rol }}</option> }</select>
           </div>
         </section>
 
         @if (aviso()) { <p class="usuarios-feedback" role="status">{{ aviso() }}</p> }
+        @if (errorLista()) { <p role="alert">{{ errorLista() }} <button type="button" (click)="cargar(pagina())">Reintentar consulta</button></p> }
         <section class="usuarios-directorio" aria-labelledby="usuarios-directorio-title">
           <div class="usuarios-directorio-heading"><h3 id="usuarios-directorio-title">Directorio de usuarios</h3><span>{{ filtrados().length }} usuarios</span></div>
           <div class="usuarios-table-box">
             <table class="usuarios-table">
               <colgroup><col class="col-user" /><col class="col-contact" /><col class="col-role" /><col class="col-state" /><col class="col-actions" /></colgroup>
-              <thead><tr><th scope="col">USUARIO</th><th scope="col">CONTACTO</th><th scope="col">ROL</th><th scope="col">ESTADO</th><th scope="col">ACCIONES</th></tr></thead>
+              <thead><tr><th scope="col">USUARIO</th><th scope="col">CONTACTO</th><th scope="col">ROL</th><th scope="col">ENTIDAD</th><th scope="col">ACCIONES</th></tr></thead>
               <tbody>
-                @for (usuario of filtrados(); track usuario.id) {
+                @for (usuario of filtrados(); track usuario.idUsuario) {
                   <tr>
                     <td class="user-cell" data-label="Usuario">
                       <div class="user-identity">
@@ -67,21 +64,25 @@
                         <div class="user-copy"><strong>{{ getNombreCompleto(usuario) }}</strong><small>Núm. de empleado: {{ usuario.numeroEmpleado || 'Sin registrar' }}</small></div>
                       </div>
                     </td>
-                    <td class="contact-cell" data-label="Contacto"><div class="user-copy"><span>{{ usuario.correo || 'Sin correo' }}</span><small>{{ usuario.celular || 'Sin celular' }}</small></div></td>
-                    <td class="role-cell" data-label="Rol"><span class="usuarios-role">{{ usuario.rol }}</span></td>
-                    <td class="state-cell" data-label="Estado"><span class="usuarios-state"><i aria-hidden="true"></i>{{ usuario.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                    <td class="contact-cell" data-label="Contacto"><div class="user-copy"><span>{{ usuario.correoElectronico || 'Sin correo' }}</span><small>{{ usuario.celular || 'Sin celular' }}</small></div></td>
+                    <td class="role-cell" data-label="Rol"><span class="usuarios-role">{{ usuario.rolUsuario }}</span></td>
+                    <td class="state-cell" data-label="Entidad">{{ usuario.entidad || 'Sin registrar' }}</td>
                     <td class="actions-cell" data-label="Acciones">
-                      <div class="usuarios-actions"><button type="button" class="usuarios-icon-button" [attr.aria-label]="'Editar a ' + getNombreCompleto(usuario)" [attr.title]="'Editar a ' + getNombreCompleto(usuario)" (click)="abrirEdicion(usuario)"><app-usuarios-icon name="edit" /></button>
-                      <button type="button" class="usuarios-icon-button usuarios-icon-button--delete" [attr.aria-label]="'Eliminar a ' + getNombreCompleto(usuario)" [attr.title]="'Eliminar a ' + getNombreCompleto(usuario)" (click)="abrirEliminacion(usuario)"><app-usuarios-icon name="trash" /></button></div>
+                      <div class="usuarios-actions"><button type="button" class="usuarios-icon-button" [attr.aria-label]="'Editar a ' + getNombreCompleto(usuario)" [attr.title]="'Editar a ' + getNombreCompleto(usuario)" [disabled]="cargando()" (click)="abrirEdicion(usuario)"><app-usuarios-icon name="edit" /></button>
+                      <button type="button" class="usuarios-icon-button usuarios-icon-button--delete" [attr.aria-label]="'Eliminar a ' + getNombreCompleto(usuario)" [attr.title]="'Eliminar a ' + getNombreCompleto(usuario)" [disabled]="cargando()" (click)="abrirEliminacion(usuario)"><app-usuarios-icon name="trash" /></button></div>
                     </td>
                   </tr>
                 } @empty {
-                  <tr class="usuarios-empty-row"><td colspan="5">No se encontraron usuarios con los filtros seleccionados.</td></tr>
+                  <tr class="usuarios-empty-row"><td colspan="5">{{ cargando() ? 'Consultando usuarios…' : errorLista() ? 'Directorio pendiente de actualizar.' : 'Sin coincidencias en esta página.' }}</td></tr>
                 }
               </tbody>
             </table>
           </div>
-          <div class="usuarios-directory-footer"><span>Mostrando {{ filtrados().length ? 1 : 0 }}–{{ filtrados().length }} de {{ filtrados().length }} usuarios</span><span>Los permisos se administran de acuerdo con el rol asignado.</span></div>
+          <nav class="usuarios-directory-footer" aria-label="Paginación del directorio">
+            <button type="button" class="usuarios-page-button" [disabled]="pagina() <= 1 || cargando()" (click)="cargar(pagina() - 1)"><span aria-hidden="true" class="usuarios-page-arrow usuarios-page-arrow--prev"></span>Anterior</button>
+            <span aria-live="polite">Página {{ pagina() }} de {{ totalPaginas() || 1 }}</span>
+            <button type="button" class="usuarios-page-button" [disabled]="pagina() >= totalPaginas() || cargando()" (click)="cargar(pagina() + 1)">Siguiente<span aria-hidden="true" class="usuarios-page-arrow usuarios-page-arrow--next"></span></button>
+          </nav>
         </section>
       </div>
     </main>
@@ -89,8 +90,8 @@
 
   @if (modal()) {
     <div class="usuarios-modal-layer" role="presentation">
-      <button type="button" class="usuarios-modal-shade" aria-label="Cerrar ventana" (click)="cerrarModal()"></button>
       @if (modal() === 'formulario') {
+        <button type="button" class="usuarios-modal-shade" aria-label="Cerrar ventana" (click)="cerrarModal()"></button>
         <section class="usuarios-modal usuarios-modal--form" role="dialog" aria-modal="true" aria-labelledby="usuarios-modal-title">
           <form [formGroup]="formulario" (ngSubmit)="registrarUsuario()" novalidate>
             <div class="usuarios-modal-form-body">
@@ -102,28 +103,53 @@
                   @if (enviado() && formulario.controls.primerApellido.invalid) { <small class="usuarios-error">Ingresa el primer apellido.</small> }</div>
                 <div class="usuarios-form-field"><label for="usuario-ape2">SEGUNDO APELLIDO</label><input id="usuario-ape2" formControlName="segundoApellido" placeholder="Ej. García" maxlength="100" /></div>
                 <div class="usuarios-form-field"><label for="usuario-empleado">NÚMERO DE EMPLEADO</label><input id="usuario-empleado" formControlName="numeroEmpleado" placeholder="Ej. 00876788" maxlength="30" autocomplete="off" /></div>
-                <div class="usuarios-form-field"><label for="usuario-correo">CORREO ELECTRÓNICO</label><input id="usuario-correo" formControlName="correo" type="email" placeholder="Ej. nombre.apellido@dominio.gob.mx" autocomplete="email" maxlength="254" [attr.aria-invalid]="enviado() && formulario.controls.correo.invalid" /></div>
+                <div class="usuarios-form-field"><label for="usuario-correo">CORREO ELECTRÓNICO *</label><input id="usuario-correo" formControlName="correo" type="email" placeholder="Ej. nombre.apellido@dominio.gob.mx" autocomplete="email" maxlength="254" [attr.aria-invalid]="enviado() && formulario.controls.correo.invalid" /></div>
                 <div class="usuarios-form-field"><label for="usuario-celular">CELULAR</label><input id="usuario-celular" formControlName="celular" type="tel" inputmode="numeric" placeholder="Ej. 5567876788" maxlength="10" autocomplete="tel" [attr.aria-invalid]="enviado() && formulario.controls.celular.invalid" /></div>
-                <div class="usuarios-form-field"><label for="usuario-rol">ROL DE USUARIO</label><select id="usuario-rol" formControlName="rol" [attr.aria-invalid]="enviado() && formulario.controls.rol.invalid"><option value="">Seleccione...</option><option value="Capturista">Capturista</option><option value="Supervisor">Supervisor</option></select></div>
+                <div class="usuarios-form-field"><label for="usuario-rol">ROL DE USUARIO *</label>
+                  <select id="usuario-rol" formControlName="rol">
+                    <option value="">Seleccione un rol</option>
+                    @if (formulario.controls.rol.value === 'desconocido') { <option value="desconocido" disabled>Rol actual fuera del catálogo: {{ editando()?.rolUsuario }}</option> }
+                    @for (rol of rolesAsignables; track rol.id) { <option [value]="rol.id">{{ rol.descripcion }}</option> }
+                  </select></div>
+                <div class="usuarios-form-field"><label for="usuario-entidad">ENTIDAD FEDERATIVA</label>
+                  <select id="usuario-entidad" formControlName="entidad">
+                    <option value="">Sin entidad asignada</option>
+                    @if (formulario.controls.entidad.value === 'desconocido') { <option value="desconocido" disabled>Entidad actual fuera del catálogo: {{ editando()?.entidad }}</option> }
+                    @for (entidad of entidades; track entidad.id) { <option [value]="entidad.id">{{ entidad.descripcion }}</option> }
+                  </select></div>
               </div>
               @if (errorFormulario()) { <p class="usuarios-form-error" role="alert">{{ errorFormulario() }}</p> }
             </div>
-            <footer class="usuarios-modal-footer"><button type="submit" class="usuarios-primary-button"><span aria-hidden="true">+</span> {{ editando() ? 'Guardar cambios' : 'Registrar usuario' }}</button></footer>
+            <footer class="usuarios-modal-footer"><button [disabled]="guardando()" type="submit" class="usuarios-primary-button"><span aria-hidden="true">+</span> {{ editando() ? 'Guardar cambios' : 'Registrar usuario' }}</button></footer>
           </form>
         </section>
       } @else {
         @if (porEliminar(); as usuario) {
-        <section class="usuarios-modal usuarios-modal--delete" role="alertdialog" aria-modal="true" aria-labelledby="usuarios-delete-title" aria-describedby="usuarios-delete-description">
-          <div class="usuarios-delete-content">
-            <span class="usuarios-delete-icon"><app-usuarios-icon name="trash" /></span>
-            <h2 id="usuarios-delete-title">Eliminar usuario</h2>
-            <p id="usuarios-delete-description">¿Deseas eliminar a este usuario de Kárdex SSPC?</p>
-            <div class="usuarios-delete-user"><span class="usuarios-delete-avatar">{{ getIniciales(usuario) }}</span><div><strong>{{ getNombreCompleto(usuario) }}</strong><span>{{ usuario.correo || 'Sin correo registrado' }}</span><small>{{ usuario.rol }} · Núm. de empleado: {{ usuario.numeroEmpleado || 'Sin registrar' }}</small></div></div>
-            <div class="usuarios-delete-warning"><app-usuarios-icon name="info" /><p>Se eliminará su acceso al sistema.<br />Esta acción no se puede deshacer.</p></div>
+        <dialog #dialogoBaja class="usuarios-confirmacion" role="alertdialog"
+          aria-labelledby="usuarios-delete-title" aria-describedby="usuarios-delete-description"
+          (cancel)="$event.preventDefault(); cerrarModal()" (click)="cerrarDesdeFondo($event)">
+          <div class="confirmacion-interior">
+            <div class="confirmacion-cuerpo">
+              <header class="confirmacion-titulo">
+                <span aria-hidden="true"><app-usuarios-icon name="trash" /></span>
+                <h2 id="usuarios-delete-title">¿Revocar acceso?</h2>
+              </header>
+              <p id="usuarios-delete-description">Esta persona perderá el acceso a Kárdex SSPC.</p>
+              <div class="confirmacion-cuenta">
+                <span class="confirmacion-avatar" aria-hidden="true">{{ getIniciales(usuario) }}</span>
+                <div><strong>{{ getNombreCompleto(usuario) }}</strong>
+                  <span>{{ usuario.correoElectronico || 'Sin correo registrado' }}</span>
+                  <small>{{ usuario.rolUsuario }} · Núm. de empleado: {{ usuario.numeroEmpleado || 'Sin registrar' }}</small>
+                </div>
+              </div>
+              @if (errorFormulario()) { <p role="alert" class="usuarios-form-error">{{ errorFormulario() }}</p> }
+            </div>
+            <footer class="confirmacion-acciones">
+              <button type="button" autofocus [disabled]="guardando()" (click)="cerrarModal()">Cancelar</button>
+              <button type="button" class="confirmacion-revocar" [disabled]="guardando()" (click)="eliminarUsuario()">{{ guardando() ? 'Revocando…' : 'Revocar acceso' }}</button>
+            </footer>
           </div>
-          <footer class="usuarios-modal-footer"><button type="button" class="usuarios-danger-button" (click)="eliminarUsuario()">Eliminar usuario</button></footer>
-          <button type="button" class="usuarios-visually-hidden" (click)="cerrarModal()">Cancelar eliminación</button>
-        </section>
+        </dialog>
         }
       }
     </div>

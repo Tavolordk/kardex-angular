@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { draftStorage } from '../../../infrastructure/draft-workspace';
 import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
 import { CatalogosCapturaService } from '../../../../catalogos/infrastructure/catalogos-captura.service';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
@@ -22,6 +24,8 @@ export interface EstandarCompetenciaRecord {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CertificacionHistorialComponent {
+  readonly editMode = inject(ActivatedRoute).snapshot.data['edicion'] === true;
+  readonly readOnly = inject(ActivatedRoute).snapshot.data['consulta'] === true && !this.editMode;
   private readonly confirmation = inject(ConfirmationService);
   readonly captura = inject(CatalogosCapturaService);
   constructor() { void this.captura.cargar('estandarCompetencia'); }
@@ -29,10 +33,11 @@ export class CertificacionHistorialComponent {
   readonly standards = signal<EstandarCompetenciaRecord[]>(this.restoreStandards());
   readonly editingId = signal<number | null>(null);
   private restoreStandards(): EstandarCompetenciaRecord[] {
-    try { return JSON.parse(localStorage.getItem('kardex.demo.estandares.v2') || '[]'); } catch { return []; }
+    try { return JSON.parse(draftStorage(localStorage).getItem('kardex.demo.estandares.v2') || '[]'); } catch { return []; }
   }
   private persist(): void {
-    try { localStorage.setItem('kardex.demo.estandares.v2', JSON.stringify(this.standards())); } catch { /* Storage optional */ }
+    if (this.readOnly) return;
+    try { draftStorage(localStorage).setItem('kardex.demo.estandares.v2', JSON.stringify(this.standards())); } catch { /* Storage optional */ }
   }
   editStandard(record: EstandarCompetenciaRecord): void {
     this.editingId.set(record.id);

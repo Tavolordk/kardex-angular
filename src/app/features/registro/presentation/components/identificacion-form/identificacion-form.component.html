@@ -1,27 +1,35 @@
 <div class="identification-form" [formGroup]="form()">
-  <div class="form-grid identification-grid">
-    <label class="field required"><span>CURP</span><input appInputCase formControlName="curp" maxlength="18" placeholder="Ej. ABCD000000MDFAAZP0" /></label>
+  <div class="curp-check-row"><label class="field required"><span>CURP</span><input appInputCase formControlName="curp" [readonly]="saving() || editMode" maxlength="18" placeholder="18 caracteres" /></label>
+    <div class="curp-check-status" role="status" aria-live="polite">
+      @if (kardexMessage()) { <div class="curp-check-message" [class.curp-warning]="kardexError()">{{ kardexMessage() }}</div> }
+      <div class="curp-check-message" [class.curp-success]="identityState() === 'verified'" [class.curp-warning]="identityState() === 'manual' || identityState() === 'error'">
+        {{ message() }}
+        @if ((identityState() === 'error' || kardexError()) && identityState() !== 'checking') { <button type="button" class="curp-retry" [disabled]="saving()" (click)="retryIdentity()">Reintentar</button> }
+      </div>
+    </div>
+  </div>
+  <fieldset class="form-grid identification-grid identity-fieldset" [disabled]="blocked()">
     <label class="field required"><span>Nombre(s)</span><input appInputCase formControlName="nombres" placeholder="Ej. Juan Carlos" /></label>
     <label class="field required"><span>Primer apellido</span><input appInputCase formControlName="primerApellido" placeholder="Ej. Pérez" /></label>
 
     <label class="field"><span>Segundo apellido</span><input appInputCase formControlName="segundoApellido" placeholder="Ej. García" /></label>
     <label class="field required"><span>Fecha de nacimiento</span><input appInputCase type="date" formControlName="fechaNacimiento" /></label>
-    <label class="field required"><span>Sexo</span><select formControlName="sexo"><option value="">Seleccione...</option>@for (item of sexos(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label class="field required"><span>Sexo</span>@if (readOnly) { <input [value]="form().get('sexo')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="sexo"><option value="">Seleccione...</option>@for (item of sexos(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
 
-    <label class="field muted-field"><span>Identidad de género</span><select formControlName="identidadGenero"><option value="">Seleccione...</option>@for (item of identidadesGenero(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-    <label class="field required"><span>País de nacimiento</span><select formControlName="nacionalidad" (change)="onCountryChange()"><option value="">Seleccione...</option>@for (item of paises(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-    <label class="field"><span>Nacionalidad</span><select formControlName="nacionalidadRnpsp"><option value="">Seleccione...</option>@for (item of nacionalidadesRnpsp(); track $index) { <option [value]="claveOpcion(item)">{{ item.label }}</option> }</select></label>
-    <label [class.required]="isMexico()" class="field muted-field"><span>Entidad federativa de nacimiento</span><select formControlName="entidadNacimiento"><option value="">Seleccione...</option>@for (item of entidades(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label class="field muted-field"><span>Identidad de género</span>@if (readOnly) { <input [value]="form().get('identidadGenero')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="identidadGenero"><option value="">Seleccione...</option>@for (item of identidadesGenero(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
+    <label class="field required"><span>País de nacimiento</span>@if (readOnly) { <input [value]="form().get('nacionalidad')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="nacionalidad" (change)="onCountryChange()"><option value="">Seleccione...</option>@for (item of paises(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
+    <label class="field"><span>Nacionalidad</span>@if (readOnly) { <input [value]="form().get('nacionalidadRnpsp')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="nacionalidadRnpsp"><option value="">Seleccione...</option>@for (item of nacionalidadesRnpsp(); track $index) { <option [value]="claveOpcion(item)">{{ item.label }}</option> }</select> }</label>
+    <label [class.required]="isMexico()" class="field muted-field"><span>Entidad federativa de nacimiento</span>@if (readOnly) { <input [value]="form().get('entidadNacimiento')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="entidadNacimiento"><option value="">Seleccione...</option>@for (item of entidades(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
 
-    <label [class.required]="isMexico()" class="field muted-field"><span>Municipio de nacimiento</span><select formControlName="municipioNacimiento"><option value="">Seleccione...</option>@for (item of municipiosNacimiento(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label [class.required]="isMexico()" class="field muted-field"><span>Municipio de nacimiento</span>@if (readOnly) { <input [value]="form().get('municipioNacimiento')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="municipioNacimiento"><option value="">Seleccione...</option>@for (item of municipiosNacimiento(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
     <label class="field"><span>CUIP</span><input appInputCase formControlName="cuip" maxlength="30" placeholder="CLAVE POLICIAL" /></label>
-    <label class="field required"><span>Estado civil</span><select formControlName="estadoCivil"><option value="">Seleccione...</option>@for (item of estadosCiviles(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label class="field required"><span>Estado civil</span>@if (readOnly) { <input [value]="form().get('estadoCivil')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="estadoCivil"><option value="">Seleccione...</option>@for (item of estadosCiviles(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
 
-    <label class="field"><span>Tipo de sangre</span><select formControlName="tipoSangre"><option value="">Seleccione...</option>@for (item of tiposSangre(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-    <label class="field"><span>Factor RH (RNPSP)</span><select formControlName="factorSangre"><option value="">Seleccione...</option>@for (item of factoresSangre(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+    <label class="field"><span>Tipo de sangre</span>@if (readOnly) { <input [value]="form().get('tipoSangre')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="tipoSangre"><option value="">Seleccione...</option>@for (item of tiposSangre(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
+    <label class="field"><span>Factor RH (RNPSP)</span>@if (readOnly) { <input [value]="form().get('factorSangre')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="factorSangre"><option value="">Seleccione...</option>@for (item of factoresSangre(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select> }</label>
     <label class="field required"><span>Número de nómina</span><input appInputCase formControlName="numeroNomina" maxlength="30" placeholder="EXPEDIENTE O NÓMINA" /></label>
     <label class="field"><span>Número de dependientes económicos</span><input appInputCase type="number" min="0" formControlName="dependientes" placeholder="Ej. 3" /></label>
-    <label class="field"><span>Licencia de conducir</span><input appInputCase formControlName="numeroLicencia" placeholder="NÚMERO DE LICENCIA" /></label>
+    <label class="field"><span>¿Cuenta con licencia de conducir?</span>@if (readOnly) { <input [value]="form().get('licenciaConducir')?.value || 'Sin datos'" readonly /> } @else { <select formControlName="licenciaConducir"><option value="no">No</option><option value="si">Sí</option></select> }</label><label class="field"><span>Número de licencia</span><input appInputCase formControlName="numeroLicencia" placeholder="NÚMERO DE LICENCIA" /></label>
 
     <div class="vulnerability-field">
       <div class="vulnerability-label"><strong>Pertenencia a grupos en situación de vulnerabilidad</strong><span>(Puedes seleccionar más de uno)</span></div>
@@ -42,7 +50,7 @@
         <strong>{{ form().get('documentoLicenciaNombre')?.value || 'Adjuntar archivo...' }}</strong>
         <em>PDF o JPG, máx 2MB</em>
         <b>Examinar</b>
-        <input appInputCase type="file" accept="application/pdf,image/png,image/jpeg" (change)="onLicenseFile($event)" />
+        <input appInputCase type="file" accept="application/pdf,image/jpeg" [disabled]="form().get('licenciaConducir')?.value !== 'si'" (change)="onLicenseFile($event)" />
       </label>
       <label class="field">Fecha de inicio de vigencia<input type="date" formControlName="inicioLicencia" /></label>
       <label class="field">Fin de vigencia<input type="date" formControlName="finLicencia" /></label>
@@ -52,6 +60,6 @@
       }
       @if (licenseError()) { <small class="error-text">{{ licenseError() }}</small> }
     </div>
-  </div>
+  </fieldset>
   @if (catalogError()) { <small class="error-text">{{ catalogError() }}</small> }
 </div>

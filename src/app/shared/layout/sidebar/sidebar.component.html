@@ -6,8 +6,8 @@
   </div>
   <nav aria-label="Navegación principal">
     @for (item of items; track item.title) {
-      @if (item.path === '/menu' && !flow.hasSelectedProfile()) { } @else if (item.path) {
-        <a class="menu-item" [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" [attr.aria-label]="item.title" [attr.title]="item.title">
+      @if (item.path === '/menu' && !readOnly && !flow.canOpenMenu()) { } @else if (item.path) {
+        <a class="menu-item" [routerLink]="readOnly && item.path === '/menu' ? '/consulta/expediente' : item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.path === '/consulta' }" [attr.aria-label]="item.title" [attr.title]="item.title">
           <span class="menu-icon"><img [src]="item.icon" alt="" /></span>
           <span class="menu-copy"><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
           <span class="arrow" aria-hidden="true">›</span>

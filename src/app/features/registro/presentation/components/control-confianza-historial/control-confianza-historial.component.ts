@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core
 
 /** Información de ECCC. El componente es deliberadamente de solo lectura. */
 export interface ControlConfianzaRecord {
-  status: 'Vigente' | 'Vencido' | 'En proceso';
-  result: 'Aprobado' | 'No aprobado' | 'En evaluación';
+  status: string;
+  result: string;
   evaluationDate: string;
   expirationDate: string;
   institution: string;
@@ -18,6 +18,7 @@ export interface ControlConfianzaRecord {
 })
 export class ControlConfianzaHistorialComponent {
   // Los registros solo deben llegar desde la integración ECCC; no se crean manualmente.
+  readonly institutional = input(false);
   readonly records = input<readonly ControlConfianzaRecord[]>([]);
   readonly selectedRecord = signal<ControlConfianzaRecord | null>(null);
   private parseDate(value: string): Date | null {
@@ -33,10 +34,12 @@ export class ControlConfianzaHistorialComponent {
     return expiry;
   }
   expiryLabel(record: ControlConfianzaRecord): string {
+    if (this.institutional()) return record.expirationDate || 'No disponible';
     const date = this.expiry(record);
     return date ? new Intl.DateTimeFormat('es-MX', {day:'2-digit',month:'2-digit',year:'numeric'}).format(date) : 'No disponible';
   }
   statusLabel(record: ControlConfianzaRecord): string {
+    if (this.institutional()) return record.status || 'Sin información';
     const expiry = this.expiry(record);
     if (!expiry) return 'Sin información';
     return expiry.getTime() < new Date().setHours(0,0,0,0) ? 'Vencido' : 'Vigente';

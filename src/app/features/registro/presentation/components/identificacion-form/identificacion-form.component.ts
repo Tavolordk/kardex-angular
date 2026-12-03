@@ -1,5 +1,6 @@
+import { ActivatedRoute } from '@angular/router';
 import { claveOpcion, opcionSeleccionada, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, OnInit, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { InputCaseDirective } from '../../../../../shared/directives/input-case.directive';
@@ -16,10 +17,22 @@ import { CatalogosService } from '../../../../catalogos/infrastructure/catalogos
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class IdentificacionFormComponent implements OnInit {
+  readonly editMode = inject(ActivatedRoute).snapshot.data['edicion'] === true;
+  readonly readOnly = inject(ActivatedRoute).snapshot.data['consulta'] === true && !this.editMode;
   private readonly catalogos = inject(CatalogosService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly form = input.required<FormGroup>();
+  readonly blocked = input(false);
+  readonly saving = input(false);
+  readonly message = input('');
+  readonly identityState = input('idle');
+  readonly kardexMessage = input('');
+  readonly kardexError = input(false);
+  retryIdentity(): void {
+    this.retryCurp.emit();
+  }
+  readonly retryCurp = output<void>();
   readonly licenseError = signal('');
   readonly catalogError = signal('');
   readonly assets = ASSETS;
@@ -43,27 +56,42 @@ export class IdentificacionFormComponent implements OnInit {
     return /M[EÉ]XICO/i.test(label);
   }
   onCountryChange(): void {
+    if (this.readOnly) return;
     const selected = String(this.form().get('nacionalidad')?.value || '');
-    if (!selected) return;
-    const mexico = this.isMexico();
+    const mexico = !!selected && this.isMexico();
     for (const key of ['entidadNacimiento', 'municipioNacimiento']) {
       const control = this.form().get(key);
       if (!control) continue;
       control.setValidators(mexico ? [Validators.required] : []);
-      if (!mexico) { control.setValue(''); control.disable(); }
-      else control.enable();
-      control.updateValueAndValidity();
+      if (!mexico) { control.setValue('',{emitEvent:false}); control.disable({emitEvent:false}); }
+      else if (key !== 'municipioNacimiento' || this.form().get('entidadNacimiento')?.value) control.enable({emitEvent:false});
+      else control.disable({emitEvent:false});
+      control.updateValueAndValidity({emitEvent:false});
     }
   }
   ngOnInit(): void {
+    if (this.readOnly) { void this.loadCatalogos(); return; }
     this.form().get('entidadNacimiento')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.form().get('municipioNacimiento')?.setValue('');
+      const municipio = this.form().get('municipioNacimiento');
+      municipio?.setValue('');
+      if (this.isMexico() && this.form().get('entidadNacimiento')?.value) municipio?.enable({emitEvent:false}); else municipio?.disable({emitEvent:false});
       void this.loadMunicipiosNacimiento();
     });
     this.form().get('nacionalidad')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onCountryChange());
+    this.form().get('licenciaConducir')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.applyLicense());
+    this.applyLicense();
     void this.loadCatalogos();
   }
 
+  private applyLicense(): void {
+    const yes = this.form().get('licenciaConducir')?.value === 'si';
+    for (const key of ['numeroLicencia','documentoLicenciaNombre','documentoLicenciaDataUrl','rutaLicencia','inicioLicencia','finLicencia']) {
+      const control = this.form().get(key);
+      if (yes) control?.enable({emitEvent:false});
+      else { control?.setValue('',{emitEvent:false}); control?.disable({emitEvent:false}); }
+    }
+    this.form().updateValueAndValidity();
+  }
   private async loadMunicipiosNacimiento(): Promise<void> {
     const request = ++this.municipioRequest;
     this.municipiosNacimiento.set([]);
@@ -102,8 +130,9 @@ export class IdentificacionFormComponent implements OnInit {
 
   private verificarSeleccion(key: string, options: CatalogoOption[]): void {
     const control = this.form().get(key);
-    if (!control) return;
+    if (!control || control.disabled) return;
     const valor = valorCatalogoVigente(options, control.value);
+    if (this.readOnly && !valor) return;
     if (control.value !== valor) control.setValue(valor, {emitEvent:false});
   }
 
@@ -135,7 +164,7 @@ export class IdentificacionFormComponent implements OnInit {
       // Solo se conserva una selección que exista en el catálogo vigente.
       // Un valor obsoleto vuelve a «Seleccione...»; no se asigna otra nacionalidad automáticamente.
       const valorVigente = seleccion ? claveOpcion(seleccion) : '';
-      if (control && control.value !== valorVigente) {
+      if (control && !control.disabled && (!this.readOnly || !!valorVigente) && control.value !== valorVigente) {
         control.setValue(valorVigente);
       }
     }
@@ -146,6 +175,7 @@ export class IdentificacionFormComponent implements OnInit {
       this.fuenteGeografica = results[8].value.fuente;
     }
     await this.loadMunicipiosNacimiento();
+    this.form().updateValueAndValidity();
 
     if (results.some(result => result.status === 'rejected')) {
       this.catalogError.set('No fue posible cargar uno o más catálogos. Intenta nuevamente.');
@@ -186,12 +216,12 @@ export class IdentificacionFormComponent implements OnInit {
     const inputEl = event.target as HTMLInputElement;
     const file = inputEl.files?.[0];
     inputEl.value = '';
-    if (!file) return;
+    if (!file || this.blocked() || this.form().get('licenciaConducir')?.value !== 'si') return;
 
     this.licenseError.set('');
-    const accepted = ['application/pdf', 'image/jpeg', 'image/png'];
+    const accepted = ['application/pdf', 'image/jpeg'];
     if (!accepted.includes(file.type)) {
-      this.licenseError.set('El documento debe ser PDF, JPG o PNG.');
+      this.licenseError.set('El documento debe ser PDF o JPG.');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -200,10 +230,11 @@ export class IdentificacionFormComponent implements OnInit {
     }
 
     const reader = new FileReader();
-    reader.onload = () => this.form().patchValue({
+    const curp = this.form().get('curp')?.value;
+    reader.onload = () => { if (curp !== this.form().get('curp')?.value || this.blocked() || this.form().get('licenciaConducir')?.value !== 'si') return; this.form().patchValue({
       rutaLicencia: '', documentoLicenciaNombre: file.name,
       documentoLicenciaDataUrl: String(reader.result ?? '')
-    });
+    }); };
     reader.readAsDataURL(file);
   }
 }

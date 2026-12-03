@@ -14,12 +14,20 @@
         [attr.aria-expanded]="sidebarOpen()" (click)="toggleSidebar()">
         <span></span><span></span><span></span>
       </button>
-      <app-section-header title="Apartados del expediente" subtitle="Selecciona un apartado para capturar o consultar información." [showBadges]="false" />
+      <app-section-header title="Apartados del expediente" [subtitle]="readOnly ? 'Consulta la información registrada del expediente.' : editMode ? 'Edita la información registrada del expediente.' : 'Selecciona un apartado para capturar o consultar información.'" [showBadges]="false" />
       <div class="menu-content">
         @if (selectedCurp) {
           <div class="menu-selected-profile" role="status">
-            <span><strong>Perfil seleccionado</strong> <small>CURP: {{ selectedCurp }}</small></span>
-            <a routerLink="/consulta">Cambiar perfil</a>
+            <span><strong>{{ readOnly ? 'Expediente definitivo · Solo lectura' : editMode ? 'Expediente definitivo · Edición' : 'Perfil seleccionado' }}</strong> <small>CURP: {{ selectedCurp }}</small></span>
+            <a routerLink="/consulta">{{ institutional ? 'Volver a consulta' : 'Cambiar perfil' }}</a>
+          </div>
+        }
+        @if (readOnly) { <div class="menu-draft-toolbar"><a class="menu-card__button" routerLink="/consulta/expediente/editar">Editar expediente</a></div> }
+        @if (editMode) { <div class="menu-draft-toolbar"><span>Los cambios se conservan en esta sesión. La actualización definitiva requiere el servicio de actualización del servidor.</span><a class="menu-card__button" routerLink="/consulta/expediente">Cancelar edición</a></div> }
+        @if (!profileReady) {
+          <div class="menu-selected-profile" role="status">
+            <span><strong>Nuevo expediente</strong> <small>Completa y confirma Datos personales para habilitar los demás apartados.</small></span>
+            <a routerLink="/borradores">Ver borradores</a>
           </div>
         }
         @if (completedMessage()) {
@@ -52,7 +60,7 @@
             <article class="menu-card" [class.menu-card--pending]="!card.section">
               <h2>{{ card.title }}</h2>
               <p class="menu-card__description">{{ card.description }}</p>
-              <div class="menu-card__progress">
+              @if (institutional) { <p class="menu-card__description">{{ tieneDatos(card.section) ? 'Información registrada' : 'Sin datos recibidos' }}</p> } @else { <div class="menu-card__progress">
                 <div class="menu-card__progress-info">
                   <strong>Avance de captura</strong>
                   <span>{{ percent(card.section) }}%</span>
@@ -63,14 +71,19 @@
                   <span [style.width.%]="percent(card.section)"></span>
                 </div>
               </div>
+              }
               @if (isRejected(card.section)) {
                 <p class="menu-card__validation" role="status">Pendiente de validación. Revisa el mensaje de guardado.</p>
               }
               <div class="menu-card__footer">
                 @if (card.section; as section) {
-                  <a class="menu-card__button" [routerLink]="card.newModule ? ['/modulo', section] : ['/registro']" [queryParams]="card.newModule ? {} : { seccion: section }">
-                    {{ card.action === 'Consultar' ? 'Consultar' : (percent(card.section) === 100 ? 'Revisar' : (percent(card.section) > 0 ? 'Continuar' : 'Iniciar')) }}
+                  @if (!profileReady && section !== 'datos') {
+                    <button type="button" class="menu-card__button" disabled title="Completa y confirma Datos personales">Pendiente</button>
+                  } @else {
+                  <a class="menu-card__button" [routerLink]="institutional ? (card.newModule ? [rutaExpediente + '/modulo', section] : [rutaExpediente + '/registro']) : (card.newModule ? ['/modulo', section] : ['/registro'])" [queryParams]="card.newModule ? {} : { seccion: section }">
+                    {{ institutional ? (editMode && section !== 'control-confianza' ? 'Editar' : 'Consultar') : card.action === 'Consultar' ? 'Consultar' : (percent(card.section) === 100 ? 'Revisar' : (percent(card.section) > 0 ? 'Continuar' : 'Iniciar')) }}
                   </a>
+                  }
                 } @else {
                   <button class="menu-card__button" type="button" disabled
                     title="La sección está pendiente de implementación en este proyecto">
@@ -81,10 +94,10 @@
             </article>
           }
         </section>
-        <div class="menu-draft-toolbar">
-          <button type="button" [disabled]="draftLoading() || deletingDraft() || savingFinal() || finalSaved()" (click)="guardarKardex()">{{ savingFinal() ? 'Guardando Kardex...' : 'Guardar Kardex definitivo' }}</button>
+        @if (!institutional) { <div class="menu-draft-toolbar">
+          <button type="button" [disabled]="!profileReady || draftLoading() || deletingDraft() || savingFinal() || finalSaved()" (click)="guardarKardex()">{{ savingFinal() ? 'Guardando Kardex...' : 'Guardar Kardex definitivo' }}</button>
           @if (savingFinal()) { <span role="status" aria-live="polite">{{ finalStage() }}</span> }
-        </div>
+        </div> }
 
       </div>
     </main>

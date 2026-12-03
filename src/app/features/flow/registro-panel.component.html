@@ -1,0 +1,27 @@
+<div class="flow-shell">
+  <app-institutional-header [displayName]="session?.displayName ?? 'Administrador Kardex'" [role]="session?.role ?? 'Administrador'" (logoutRequested)="logout()" />
+  <div class="flow-layout">
+    <app-sidebar [open]="sidebarOpen()" (toggled)="toggleSidebar()" />
+    @if (sidebarOpen()) { <button class="flow-sidebar-backdrop" type="button" aria-label="Cerrar navegación" (click)="closeMobileSidebar()"></button> }
+    <main class="flow-main">
+      <button type="button" class="flow-mobile-toggle" [attr.aria-expanded]="sidebarOpen()" aria-label="Abrir navegación" (click)="toggleSidebar()"><span></span><span></span><span></span></button>
+      <app-section-header title="Registro" subtitle="Indicadores generales y acceso a nuevo registro" [showBadges]="false" />
+      <div class="flow-content">
+        <section class="flow-card" aria-labelledby="panel-title">
+          <div class="flow-card__header">
+            <div><h2 id="panel-title">Panel de registros</h2><p>Gestión y seguimiento de registros</p></div>
+            <button type="button" class="flow-button flow-button--primary" (click)="start()" [disabled]="busy()">+ Nuevo registro</button>
+          </div>
+          <div class="registro-metrics">
+            <article class="registro-metric"><strong>{{ countLoading() ? "…" : total() }}</strong><h3>Registros totales</h3><p>Total institucional de la base de datos.</p></article>
+            <article class="registro-metric"><strong>{{ incomplete }}</strong><h3>Registros incompletos</h3><p>Borradores disponibles en este navegador.</p><a routerLink="/borradores">Ver borradores</a></article>
+            <article class="registro-metric"><strong>{{ countLoading() ? "…" : currentMonth() }}</strong><h3>Captura este mes</h3><p>Registros institucionales del mes actual.</p></article>
+            <article class="registro-metric"><strong>{{ previousMonth }}</strong><h3>Captura mes pasado</h3><p>Capturas iniciadas el mes anterior en este navegador.</p></article>
+          </div>
+          @if (countError()) { <p class="flow-notice flow-notice--warning" role="alert">{{ countError() }} <button type="button" class="flow-button" (click)="loadCounts()">Reintentar</button></p> }
+          @if (error()) { <p class="flow-notice flow-notice--warning" role="alert">{{ error() }}</p> }
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

@@ -1,3 +1,4 @@
+import { draftStorage } from './draft-workspace';
 import { rutaArchivoServidor } from './kardex-ruta-archivo';
 import { claveJornada, fechaIso, jornadaCompatible } from './kardex-final-compat';
 import { RegistroDraft, EMPTY_REGISTRO_DRAFT } from '../domain/models/registro.model';
@@ -11,7 +12,7 @@ export interface CedulaPayload {
 
 const read = <T>(key: string, fallback: T): T => {
   if (typeof localStorage === 'undefined') return fallback;
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T ?? fallback; }
+  try { return JSON.parse(draftStorage(localStorage).getItem(key) ?? 'null') as T ?? fallback; }
   catch { return fallback; }
 };
 const laboral = <T>(key: string, fallback: T): T => read(`kardex.demo.laboral.${key}`, fallback);
@@ -145,24 +146,24 @@ export function restorePerson(cedula: CedulaPayload): Partial<RegistroDraft> {
   const con = sec['contacto'] ?? {};
   const foto = sec['fotografiaBiometricos'] ?? {};
   const get = (v: unknown): string => typeof v === 'string' ? v : '';
-  const description = (v: unknown): string => { const ref = v as {id?:unknown;descripcion?:unknown} | null; return get(ref?.descripcion) || (ref?.id != null ? String(ref.id) : ''); };
+  const description = (v: unknown): string => { const ref = v as {id?:unknown;descripcion?:unknown} | null; return typeof v === 'string' || typeof v === 'number' ? String(v) : get(ref?.descripcion) || (ref?.id != null ? String(ref.id) : ''); };
   const fromDate = (v: unknown): string => get(v).slice(0, 10);
   const contacts = Array.isArray(con['contactos']) ? con['contactos'] : [];
   const emergencies = Array.isArray(con['contactosEmergencia']) ? con['contactosEmergencia'] : [];
   const out: Partial<RegistroDraft> = {
     curp: get(cedula.curp), cuip: get(id['cuip']), numeroNomina: get(id['numeroNomina']),
-    nombres: get(id['nombre']), primerApellido: get(id['primerApellido']), segundoApellido: get(id['segundoApellido']),
-    fechaNacimiento: fromDate(id['fechaNacimiento']), nacionalidad: description(id['paisNacimiento']), nacionalidadRnpsp: description(id['nacionalidad']), sexo: description(id['sexo']), identidadGenero: description(id['identidadGenero']),
-    entidadNacimiento: description(id['entidadNacimiento']), municipioNacimiento: description(id['municipioNacimiento']),
-    estadoCivil: description(id['estadoCivil']), dependientes: id['numeroDependientesEconomicos'] === undefined ? '' : String(id['numeroDependientesEconomicos']),
+    nombres: get(id['nombre'] ?? id['nombres']), primerApellido: get(id['primerApellido']), segundoApellido: get(id['segundoApellido']),
+    fechaNacimiento: fromDate(id['fechaNacimiento']), nacionalidad: description(id['paisNacimiento'] ?? id['idPaisNacimiento']), nacionalidadRnpsp: description(id['nacionalidad'] ?? id['idNacionalidad']), sexo: description(id['sexo'] ?? id['idSexo']), identidadGenero: description(id['identidadGenero'] ?? id['idIdentidadGenero']),
+    entidadNacimiento: description(id['entidadNacimiento'] ?? id['idEntidadNacimiento']), municipioNacimiento: description(id['municipioNacimiento'] ?? id['idMunicipioNacimiento']),
+    estadoCivil: description(id['estadoCivil'] ?? id['idEstadoCivil']), tipoSangre: description(id['tipoSangre'] ?? id['idTipoSangre']), factorSangre: description(id['factorRh'] ?? id['factorSangre'] ?? id['idFactorRh']), dependientes: id['numeroDependientesEconomicos'] == null ? '' : String(id['numeroDependientesEconomicos']),
     numeroLicencia: get(id['licenciaConducir']?.numero), licenciaConducir: id['licenciaConducir'] ? 'si' : 'no', inicioLicencia: fromDate(id['licenciaConducir']?.fechaInicioVigencia), finLicencia: fromDate(id['licenciaConducir']?.vigencia), documentoLicenciaNombre: get(id['licenciaConducir']?.archivo?.nombre), rutaLicencia: rutaArchivoServidor(id['licenciaConducir']?.archivo?.ruta) ?? '', gruposVulnerables: (Array.isArray(id['vulnerabilidades']) ? id['vulnerabilidades'] : []).map((v:any)=>description(v.tipoVulnerabilidad)).filter(Boolean),
-    entidadResidencia: description(res['entidadFederativa']), municipioResidencia: description(res['municipio']),
+    entidadResidencia: description(res['entidadFederativa'] ?? res['idEntidadFederativa']), municipioResidencia: description(res['municipio'] ?? res['idMunicipio']),
     calle: get(res['calle']), numeroExterior: get(res['numeroExterior']), numeroInterior: get(res['numeroInterior']),
     colonia: get(res['colonia']), codigoPostal: get(res['codigoPostal']),
     contactos: contacts.some((x:any)=>x.idVContacto!=null) ? [true,false].flatMap(principal=>{const grupo=contacts.filter((x:any)=>!!x.esPrincipal===principal);const tels=grupo.filter((x:any)=>[1,2].includes(x.idVContacto));const emails=grupo.filter((x:any)=>x.idVContacto===3);return Array.from({length:Math.max(tels.length,emails.length)},(_,i)=>({id:`remote-contact-${principal}-${i}`,telefono:get(tels[i]?.valor),correo:get(emails[i]?.valor)}));}) : contacts.map((x: Record<string, unknown>, index: number) => ({ id: `remote-contact-${index}`, telefono: get(x['telefonoCelular']), correo: get(x['correoElectronico']) })),
     contactosEmergencia: emergencies.map((x: Record<string, unknown>, index: number) => ({ id: `remote-emergency-${index}`, apPaterno:get(x['apPaterno']), apMaterno:get(x['apMaterno']), nombre: get(x['nombreCompleto']) || get(x['nombre']), telefono: get(x['telefono']) || get((x['mediosContacto'] as any[])?.find(m=>[1,2].includes(m.idVContacto))?.valor), parentesco: description(x['parentesco']) || String(x['idParentesco'] ?? '') })),
     biometrico: foto['cuentaConRegistroBiometrico'] === false ? 'no' : 'si',
-    photoName: get(foto['fotografia']?.nombre),
+    photoName: get(foto['fotografia']?.nombre), fechaToma: fromDate(foto['fotografia']?.fechaToma ?? foto['fechaToma']),
     rutaFoto: rutaArchivoServidor(foto['fotografia']?.ruta) ?? ''
   };
   // No se sobrescriben valores locales que el contrato remoto no admite (data URLs, nacionalidad, etc.).
@@ -174,11 +175,11 @@ export function restoreOtherSections(cedula: CedulaPayload, conservarVigenciasLo
   if (typeof localStorage === 'undefined') return;
   const sec = cedula.secciones ?? {};
   const rec = sec['reclutamientoSeleccion'] as { procesos?: any[] } | undefined;
-  if (Array.isArray(rec?.procesos) && (!preferirLocal || localStorage.getItem('kardex.demo.reclutamiento.v2')===null)) {
+  if (Array.isArray(rec?.procesos) && (!preferirLocal || draftStorage(localStorage).getItem('kardex.demo.reclutamiento.v2')===null)) {
     const get = (v: unknown): string => typeof v === 'string' ? v : '';
     const d = (v: unknown): string => get(v).slice(0, 10);
     const desc = (v: any): string => get(v?.descripcion) || String(v?.id ?? v ?? '');
-    localStorage.setItem('kardex.demo.reclutamiento.v2', JSON.stringify(rec.procesos.map(p => ({
+    draftStorage(localStorage).setItem('kardex.demo.reclutamiento.v2', JSON.stringify(rec.procesos.map(p => ({
       folio: get(p.folioProceso), convocatoria: desc(p.convocatoria ?? p.convocatoriaId), perfilIngreso: desc(p.perfilIngreso ?? p.perfilIngresoId),
       estrategia: desc(p.estrategiaReclutamiento ?? p.estrategiaReclutamientoId), estrategiaCodigo: desc(p.estrategiaReclutamiento ?? p.estrategiaReclutamientoId),
       estrategiaDetalle: get(p.especificacionEstrategia), fecha: d(p.fechaRegistro).split('-').reverse().join('/'),
@@ -190,7 +191,7 @@ export function restoreOtherSections(cedula: CedulaPayload, conservarVigenciasLo
   const desc = (v: any): string => typeof v?.descripcion === 'string' ? v.descripcion : String(v?.id ?? (typeof v==='object'?'':v) ?? '');
   const val = (v: unknown): string => typeof v === 'string' ? v : '';
   const d = (v: unknown): string => val(v).slice(0, 10);
-  const put = (key: string, value: unknown): void => { const k=`kardex.demo.laboral.${key}`; if (!preferirLocal || localStorage.getItem(k)===null) localStorage.setItem(k,JSON.stringify(value)); };
+  const put = (key: string, value: unknown): void => { const k=`kardex.demo.laboral.${key}`; if (!preferirLocal || draftStorage(localStorage).getItem(k)===null) draftStorage(localStorage).setItem(k,JSON.stringify(value)); };
   const a= laboralSec['adscripcionLaboral'];
   if(a && typeof a==='object') { const c=a.cargo ?? {}; put('adscripciones',[{fechaInicioAdscripcion:d(a.fechaInicioAdscripcion),fechaFinAdscripcion:d(a.fechaFinAdscripcion),placa:val(c.numeroPlaca),institucion:desc(a.institucionAdscripcion ?? a.idInstitucionAdscripcion),dependencia:desc(a.dependenciaAdscripcion ?? a.idDependenciaAdscripcion),estatus:desc(a.estatusAdscripcion ?? a.idEstatusAdscripcion),entidad:desc(a.entidadAdscripcion),municipio:desc(a.municipioAdscripcion),jerarquia:desc(c.jerarquia ?? c.idJerarquia)}]); put('regimen',desc(c.regimenLaboral ?? c.idRegimenLaboral));put('situacion',desc(c.situacionLaboral ?? c.idSituacionLaboral));put('fechaCargo',d(c.fechaInicioCargo));put('fechaFinCargo',d(c.fechaFinCargo)); }
   if (Array.isArray(laboralSec['adscripciones'])) put('adscripciones', laboralSec['adscripciones'].map((a: any) => ({ fechaInicioAdscripcion: d(a.fechaInicioAdscripcion), placa: val(a.numeroPlaca), institucion: desc(a.institucionAdscripcion), dependencia: desc(a.dependenciaAdscripcion), entidad: desc(a.entidadAdscripcion), municipio: desc(a.municipioAdscripcion), jerarquia: desc(a.jerarquia), estatus: desc(a.estatusAdscripcion) })));
@@ -215,6 +216,11 @@ export function restoreOtherSections(cedula: CedulaPayload, conservarVigenciasLo
     }));
   }
   const percepciones = laboralSec['percepcionesVacacionesNomina']?.percepciones?.[0];
+  const nomina = laboralSec['percepcionesVacacionesNomina']?.recibosNomina?.[0];
+  const persona = restorePerson(cedula);
+  if (persona.numeroNomina) put('numeroNomina', persona.numeroNomina);
+  if (nomina?.numeroNomina != null) put('numeroNomina', String(nomina.numeroNomina));
+  if (percepciones?.percepcionMensual != null || percepciones?.sueldo != null) put('sueldo',String(percepciones.percepcionMensual ?? percepciones.sueldo));
   if (percepciones) { if (percepciones.diasVacacionesAnuales != null) put('vacaciones', String(percepciones.diasVacacionesAnuales)); if (percepciones.mecanismoFinanciamiento ?? percepciones.idMecanismoFinanciamiento) put('mecanismoFinanciamiento', desc(percepciones.mecanismoFinanciamiento ?? percepciones.idMecanismoFinanciamiento)); if(percepciones.porcentajePrimaVacacional!=null)put('primaVacacional',String(percepciones.porcentajePrimaVacacional)); if(percepciones.otrasPrestacionesEconomicas!=null)put('otrasPrestaciones',val(percepciones.otrasPrestacionesEconomicas)); }
   const seguridad = laboralSec['seguridadSocialPrestaciones'];
   if (seguridad && typeof seguridad === 'object') {

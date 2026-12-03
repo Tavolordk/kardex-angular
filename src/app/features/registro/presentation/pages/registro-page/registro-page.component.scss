@@ -1103,3 +1103,6 @@
   .title-line h3 { font-size: 17px; white-space: normal; }
   .section-completion { width: min(100%, calc(100% - 12px)); padding: 18px; }
 }
+
+.consulta-fieldset { border:0; padding:0; margin:0; min-inline-size:0; }
+.consulta-readonly .consulta-fieldset :disabled { opacity:1; cursor:default; }

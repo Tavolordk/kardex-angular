@@ -12,7 +12,7 @@
       <button class="mobile-sidebar-backdrop" type="button" aria-label="Cerrar menú" (click)="closeMobileSidebar()"></button>
     }
 
-    <main class="workspace">
+    <main class="workspace" [class.consulta-readonly]="readOnly">
       <button
         class="mobile-menu-trigger"
         type="button"
@@ -23,10 +23,10 @@
         <span></span><span></span><span></span>
       </button>
 
-      <app-section-header [title]="sectionHeaderTitle()" [subtitle]="sectionHeaderSubtitle()" />
+      <app-section-header [title]="sectionHeaderTitle()" [subtitle]="readOnly ? 'Información registrada · Solo lectura' : editMode ? 'Edición del expediente · Cambios sin enviar al servidor' : sectionHeaderSubtitle()" />
 
       @if (facade.restoreWarning()) { <p class="functional-error" role="alert">{{ facade.restoreWarning() }}. Se muestra el avance local disponible.</p> }
-      @if (flow.hasSelectedProfile()) { <div class="registration-back-link"><button type="button" (click)="goToMenu()">‹ Apartados del expediente</button></div> }
+      @if (institutional || flow.canOpenMenu()) { <div class="registration-back-link"><button type="button" (click)="goToMenu()">‹ Apartados del expediente</button></div> }
       @if (sectionFinished()) {
         <section class="section-completion" aria-live="polite" aria-labelledby="completion-title">
           <div class="section-completion__symbol" aria-hidden="true">✓</div>
@@ -42,8 +42,8 @@
           </div>
         </section>
       } @else {
-      <div class="page-content" [class.without-help]="activeSection() !== 'datos' || !hasVisiblePanels()">
-        @if (activeSection() === 'datos' && hasVisiblePanels()) {
+      <div class="page-content" [class.without-help]="readOnly || activeSection() !== 'datos' || !hasVisiblePanels()">
+        @if (!readOnly && activeSection() === 'datos' && hasVisiblePanels()) {
           <app-help-panel
             [sections]="displayedSectionProgress()"
             [general]="displayedGeneralProgress()"
@@ -71,19 +71,19 @@
                     <div>
                       <div class="title-line">
                         <h3>{{ activeMeta().formTitle }}</h3>
-                        @if (facade.activeStep() === 'fotografia') {
+                        @if (!readOnly && facade.activeStep() === 'fotografia') {
                           <span class="photo-validity"><i aria-hidden="true"></i>Vigente</span>
                         }
-                        @if (activeMeta().requiredCount > 0) { <span class="required-badge">{{ activeMeta().requiredCount }} REQ.</span> }
+                        @if (!readOnly && activeMeta().requiredCount > 0) { <span class="required-badge">{{ activeMeta().requiredCount }} REQ.</span> }
                       </div>
                       <p>{{ activeMeta().description }}</p>
                     </div>
                   </header>
 
                   @if (navigationError()) { <p class="functional-error" role="alert">{{ navigationError() }}</p> }
-                  <div class="form-body">
+                  <fieldset class="form-body consulta-fieldset" [disabled]="readOnly">
                     @switch(facade.activeStep()) {
-                      @case ('identificacion') { <app-identificacion-form [form]="form" /> }
+                      @case ('identificacion') { <app-identificacion-form [form]="form" [blocked]="!readOnly && !identityAllowed()" [saving]="facade.isSaving()" [message]="curpMessage()" [kardexMessage]="kardexMessage()" [kardexError]="kardexError()" [identityState]="curpState()" (retryCurp)="checkCurp()" /> }
                       @case ('origen') { <app-origen-residencia-form [form]="form" /> }
                       @case ('contacto') { <app-contacto-form [form]="form" /> }
                       @case ('fotografia') {
@@ -97,19 +97,19 @@
                         />
                       }
                     }
-                  </div>
+                  </fieldset>
                 </div>
 
-                @if (facade.activeStep() === 'fotografia') { <p class="draft-file-note">La fotografía se conserva en este navegador hasta el guardado definitivo del Kardex.</p> }
-                <footer class="card-actions">
-                  <button type="button" class="save-button" [disabled]="facade.isSaving()" (click)="saveDraft()">
+                @if (!readOnly && facade.activeStep() === 'fotografia') { <p class="draft-file-note">La fotografía se conserva en este navegador hasta el guardado definitivo del Kardex.</p> }
+                @if (!readOnly) { <footer class="card-actions">
+                  <button type="button" class="save-button" [disabled]="facade.isSaving() || !identityAllowed()" (click)="saveDraft()">
                     <img [src]="assets.icons.save" alt="" />
-                    <span>{{ facade.isSaving() ? 'Guardando...' : 'Guardar borrador' }}</span>
+                    <span>{{ facade.isSaving() ? 'Guardando...' : editMode ? 'Conservar cambios' : 'Guardar borrador' }}</span>
                   </button>
-                  @if (facade.saveState() === 'saved') { <span class="feedback success">Borrador guardado en el servidor.</span> }
+                  @if (facade.saveState() === 'saved') { <span class="feedback success">{{ editMode ? 'Cambios conservados en esta sesión, sin enviar al servidor.' : 'Borrador guardado en el servidor.' }}</span> }
                   @if (facade.saveState() === 'local') { <span role="status">Borrador local; pendiente de sincronizar.</span> }
                   @if (facade.saveState() === 'error') { <span class="feedback error">{{ facade.error() }}</span> }
-                </footer>
+                </footer> }
               </article>
             } @else if (activeSection() === 'reclutamiento') {
               <article class="registration-card registration-card--recruitment">
@@ -123,37 +123,37 @@
               </article>
             } @else if (activeSection() === 'control-confianza') {
               <article class="registration-card registration-card--certification">
-                <app-control-confianza-historial />
+                <app-control-confianza-historial [records]="evaluations" [institutional]="institutional" />
               </article>
             } @else {
               <article class="registration-card registration-card--certification">
                 @if(navigationError()){<p class="functional-error" role="alert">{{navigationError()}}</p>}
-                <app-certificacion-historial />
+                <app-certificacion-historial [certificate]="certificate" />
               </article>
             }
 
             <div class="section-actions" aria-label="Acciones del apartado actual">
-              @if (flow.hasSelectedProfile()) { <button type="button" class="section-actions__back" [disabled]="facade.isSaving()" (click)="goToMenu()">Volver a los apartados</button> }
+              @if (institutional || flow.canOpenMenu()) { <button type="button" class="section-actions__back" [disabled]="facade.isSaving()" (click)="goToMenu()">Volver a los apartados</button> }
               @if (activeSection() === 'datos') {
                 @if (activeIndex() > 0) {
-                  <button type="button" class="section-actions__back" [disabled]="facade.isSaving()" (click)="previous()">Anterior</button>
+                  <button type="button" class="section-actions__back" [disabled]="!readOnly && (facade.isSaving() || !identityAllowed())" (click)="previous()">Anterior</button>
                 }
-                <button type="button" class="section-actions__forward" [disabled]="facade.isSaving()" (click)="next()">
-                  {{ activeIndex() < steps.length - 1 ? 'Guardar y continuar' : 'Finalizar Datos personales' }}
+                <button type="button" class="section-actions__forward" [disabled]="!readOnly && (facade.isSaving() || !identityAllowed())" (click)="next()">
+                  {{ readOnly ? (activeIndex() < steps.length - 1 ? 'Siguiente' : 'Volver a los apartados') : (activeIndex() < steps.length - 1 ? 'Guardar y continuar' : 'Finalizar Datos personales') }}
                 </button>
-              } @else if (activeSection() === 'reclutamiento' || activeSection() === 'condiciones-laborales') {
-                <button type="button" class="section-actions__back" [disabled]="facade.isSaving()" (click)="saveDraft()">{{ facade.isSaving() ? 'Guardando...' : 'Guardar borrador' }}</button>
-                <button type="button" class="section-actions__forward" [disabled]="facade.isSaving()" (click)="finishSection()">Finalizar apartado</button>
-              } @else if (activeSection() === 'control-confianza') {
+              } @else if (!readOnly && (activeSection() === 'reclutamiento' || activeSection() === 'condiciones-laborales')) {
+                <button type="button" class="section-actions__back" [disabled]="facade.isSaving() || !identityAllowed()" (click)="saveDraft()">{{ facade.isSaving() ? 'Guardando...' : editMode ? 'Conservar cambios' : 'Guardar borrador' }}</button>
+                <button type="button" class="section-actions__forward" [disabled]="facade.isSaving() || !identityAllowed()" (click)="finishSection()">Finalizar apartado</button>
+              } @else if (!institutional && activeSection() === 'control-confianza') {
                 <button type="button" class="section-actions__forward" (click)="continueToNext()">Consultar certificación individual</button>
               }
             </div>
             @if (activeSection() === 'reclutamiento' || activeSection() === 'condiciones-laborales') {
-              @if (facade.saveState() === 'saved') { <p class="feedback success" role="status">Borrador guardado en el servidor.</p> }
+              @if (facade.saveState() === 'saved') { <p class="feedback success" role="status">{{ editMode ? 'Cambios conservados en esta sesión, sin enviar al servidor.' : 'Borrador guardado en el servidor.' }}</p> }
               @if (facade.saveState() === 'local') { <span role="status">Borrador local; pendiente de sincronizar.</span> }
                   @if (facade.saveState() === 'error') { <p class="functional-error" role="alert">{{ facade.error() }}</p> }
             }
-            @if (activeSection() === 'datos') {
+            @if (!readOnly && activeSection() === 'datos') {
               <app-utility-dock [items]="dockItems()" (toggled)="toggleHelperPanel($event)" />
             }
           </div>

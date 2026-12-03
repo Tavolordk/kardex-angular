@@ -7,32 +7,31 @@
       <button type="button" class="flow-mobile-toggle" [attr.aria-expanded]="sidebarOpen()" aria-label="Abrir navegación" (click)="toggleSidebar()"><span></span><span></span><span></span></button>
       <app-section-header title="Consulta" subtitle="Búsqueda y selección del perfil del personal policial" [showBadges]="false" />
       <div class="flow-content">
-        <nav class="flow-steps" aria-label="Etapas del proceso">
-          <span class="flow-step flow-step--current" aria-current="page"><span>1</span> Consulta</span>
-          <a routerLink="/registro" class="flow-step"><span>2</span> Registro</a>
-          <a routerLink="/validacion-inicial" class="flow-step"><span>3</span> Validación inicial</a>
-          <span class="flow-step"><span>4</span> Menú</span>
-        </nav>
-        <section class="flow-card" aria-labelledby="consulta-title">
-          <div class="flow-card__header">
-            <div><span class="flow-eyebrow">ACCESO PRINCIPAL</span><h2 id="consulta-title">Consulta de personal</h2><p>Busca por nombre, CURP, CUIP o número de nómina y selecciona el perfil para abrir su expediente.</p></div>
-          </div>
-          <label class="flow-search-label" for="flow-search">Buscar perfil</label>
-          <div class="flow-search"><span aria-hidden="true">⌕</span><input id="flow-search" type="search" [value]="query()" (input)="onSearch($event)" placeholder="Nombre, CURP, CUIP o número de nómina" autocomplete="off" /></div>
-          @if (error()) { <p class="flow-notice flow-notice--warning" role="alert">{{ error() }}</p> }
-          @if (loading()) { <p class="flow-notice" role="status">Cargando información del personal...</p> }
-          @else if (filtered(); as person) {
-            <div class="flow-results-heading"><strong>Resultados de la consulta</strong><span>1 perfil encontrado</span></div>
-            <article class="flow-result">
-              <span class="flow-avatar" aria-hidden="true">{{ person.nombres.slice(0, 1) }}{{ person.primerApellido.slice(0, 1) }}</span>
-              <div class="flow-result__info"><h3>{{ person.nombres }} {{ person.primerApellido }} {{ person.segundoApellido }}</h3><p>CURP: {{ person.curp }}</p><small>CUIP: {{ person.cuip || 'No registrado' }} · Nómina: {{ person.numeroNomina || 'Sin registrar' }}</small></div>
-              <button type="button" class="flow-button flow-button--primary" (click)="selectProfile()">{{ flow.isProfileValidated(person.curp) ? 'Seleccionar perfil →' : 'Validar registro para abrir →' }}</button>
-            </article>
-          } @else {
-            <div class="flow-empty"><h3>Sin perfiles para mostrar</h3><p>{{ draft() ? 'La búsqueda no coincide con el perfil registrado.' : 'Todavía no hay un perfil en el borrador disponible. Puedes comenzar por Registro.' }}</p></div>
-          }
-          <div class="flow-actions"><a routerLink="/registro" class="flow-button flow-button--secondary">Ir a Registro →</a></div>
-          <p class="flow-explanation">Esta versión muestra el perfil disponible en el borrador registrado. Para consultar varias personas es necesario el contrato de búsqueda del backend; para abrir un expediente se mantiene la revisión inicial de datos.</p>
+        @if (notice()) { <p class="flow-notice" role="status">{{ notice() }}</p> }
+        <section class="flow-card" aria-labelledby="busqueda-title">
+          <div class="flow-card__header"><div><h2 id="busqueda-title">Búsqueda</h2><p>Selecciona CURP o CUIP para buscar una persona. Sin filtro se muestran todos los registros.</p></div></div>
+          <form (submit)="buscarExpedientes($event)" class="consulta-personas-filtros">
+            <div><label class="flow-search-label" for="tipo-filtro">Buscar por</label><select id="tipo-filtro" class="consulta-select" [value]="tipo()" (change)="cambiarTipo($event)" [disabled]="!!abriendo()"><option value="curp">CURP</option><option value="cuip">CUIP</option></select></div>
+            <div><label class="flow-search-label" for="valor-filtro">{{ tipo() === 'curp' ? 'CURP' : 'CUIP' }}</label><div class="flow-search"><input id="valor-filtro" [value]="valor()" (input)="cambiarValor($event)" [attr.maxlength]="tipo() === 'curp' ? 18 : 20" [placeholder]="tipo() === 'curp' ? 'Ingrese la CURP' : 'Ingrese el CUIP'" autocomplete="off" spellcheck="false" [disabled]="!!abriendo()" /></div></div>
+            <div class="consulta-acciones"><button type="button" class="flow-button flow-button--secondary" (click)="limpiarConsulta()" [disabled]="!!abriendo()">Ver todos</button><button type="submit" class="flow-button flow-button--primary" [disabled]="consultando() || !!abriendo()">{{ consultando() ? 'Buscando…' : 'Buscar' }}</button></div>
+          </form>
+          @if (consultaError()) { <p class="flow-notice flow-notice--warning" role="alert">{{ consultaError() }}</p> }
+        </section>
+        <section class="flow-card" aria-labelledby="resultados-title" [attr.aria-busy]="consultando() || !!abriendo()">
+          <div class="flow-card__header"><div><h2 id="resultados-title">Resultados</h2><p role="status">{{ consultaRealizada() ? resultados().length + ' coincidencia(s)' : 'Consulta institucional' }}</p></div></div>
+          @if (consultando()) { <p class="flow-empty" role="status">Consultando registros…</p> }
+          @else if (consultaRealizada()) {
+            <div class="consulta-personas-lista">
+              @for (row of visibles(); track $index) {
+                <article class="flow-result consulta-persona">
+                  <div class="flow-avatar" aria-hidden="true">{{ (row.nombre || row.curp || row.cuip).slice(0, 2) }}</div>
+                  <div class="flow-result__info"><h3>{{ row.nombre || (row.folio ? 'Folio: ' + row.folio : 'Expediente') }}</h3>@if (row.folio && row.nombre) { <p>Folio: {{ row.folio }}</p> }<p>CURP: {{ row.curp || 'Sin datos' }}</p><p>CUIP: {{ row.cuip || 'Sin datos' }}</p>@if (row.estatus) { <p>Estatus: {{ row.estatus }}</p> }@if (row.ultimaActualizacion) { <p>Última actualización: {{ row.ultimaActualizacion }}</p> }</div>
+                  <div class="flow-result__actions"><button type="button" class="flow-button flow-button--primary" [disabled]="!!abriendo()" (click)="verExpediente(row)">{{ abriendo() === row ? 'Cargando…' : 'Consultar expediente' }}</button><button type="button" class="flow-button flow-button--secondary" [disabled]="!!abriendo()" (click)="verExpediente(row,true)">Editar</button></div>
+                </article>
+              } @empty { <p class="flow-empty">No se encontraron registros.</p> }
+            </div>
+            @if (pages() > 1) { <nav class="consulta-paginacion" aria-label="Paginación de resultados"><button type="button" class="flow-button flow-button--secondary" [disabled]="page() === 1 || !!abriendo()" (click)="cambiarPagina(-1)">Anterior</button><span>Página {{ page() }} de {{ pages() }}</span><button type="button" class="flow-button flow-button--secondary" [disabled]="page() === pages() || !!abriendo()" (click)="cambiarPagina(1)">Siguiente</button></nav> }
+          } @else { <p class="flow-empty">{{ consultaError() ? 'No se pudo mostrar el listado. Intenta nuevamente.' : 'Presiona Buscar para aplicar el filtro.' }}</p> }
         </section>
       </div>
     </main>

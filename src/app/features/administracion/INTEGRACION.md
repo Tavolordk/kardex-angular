@@ -11,11 +11,11 @@ La opción Administración del menú lateral ya apunta a esta vista. Conserva lo
 
 ## Estado de integración
 
-**Es una implementación de interfaz con interacciones locales**, no un CRUD conectado al servidor. El ZIP de origen no incorpora contratos/endpoints de administración de usuarios.
+La pantalla consulta el directorio mediante `POST /api/users/Users/users` con páginas de 20 usuarios. La búsqueda y el filtro de rol se aplican a la página visible. El total del directorio proviene de `totalUsuarios`.
 
-Para facilitar la revisión visual se incluyen los nueve usuarios que aparecen en el diseño y se guardan altas, ediciones y bajas **solo en `sessionStorage`** bajo `kardex.demo.gestion-usuarios.figma.v1`. Los datos demostrativos se restablecen en otra sesión de navegador. No se llama a APIs ni se altera la autenticación existente.
+El alta y la edición utilizan `POST /api/users/Users/new-user`. El alta envía `idUsuario: null` y la edición envía el ID de la fila seleccionada. La confirmación de baja utiliza `POST /api/users/Users/revoke-user`. Cada solicitud incluye el identificador de la sesión en `idUsuarioEjecutor` y el token Bearer.
 
-Cuando Backend defina el contrato, integrar un repositorio/servicio que recupere los usuarios, estadísticas, perfiles y roles desde servidor, y ejecute altas, ediciones y bajas con autorización validada **en backend**. El guard actual exige una sesión autenticada, pero no sustituye controles de autorización por rol en el servidor.
+El formulario utiliza las claves del dump del 2 de diciembre de 2026. Las opciones de rol provienen de las filas activas y asignables de `cat_rol`. Las entidades provienen de las filas activas de `cat_entidad_federativa`. Ambos catálogos están incluidos en el front. Una entidad sin asignar se envía como null. En edición se resuelven tanto descripciones como identificadores; un valor desconocido requiere selección explícita.
 
 ## Adaptación responsiva
 

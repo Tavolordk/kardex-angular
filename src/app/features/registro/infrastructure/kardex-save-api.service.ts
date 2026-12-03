@@ -1,3 +1,4 @@
+import { activeDraft, draftStorage, curpWorkspaceConsulta } from './draft-workspace';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -16,8 +17,10 @@ export class KardexSaveApiService {
   private readonly url = '/api/save/Save/cedula-temporal';
   private lastCedula: CedulaPayload | null = null;
   private knownRemoteState = false;
+  private loadedScope = '';
+  private scope(): string { return this.key() + '/' + activeDraft(); }
 
-  get cedulaAnterior(): CedulaPayload | null { return this.lastCedula; }
+  get cedulaAnterior(): CedulaPayload | null { return this.loadedScope === this.scope() ? this.lastCedula : null; }
 
   private key(): string {
     const userId = this.session.execute()?.userId;
@@ -26,7 +29,7 @@ export class KardexSaveApiService {
   }
   get idBorrador(): number | null {
     if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(this.key());
+    const raw = draftStorage(localStorage).getItem(this.key());
     const id = Number(raw);
     return raw && Number.isInteger(id) && id > 0 ? id : null;
   }
@@ -40,25 +43,29 @@ export class KardexSaveApiService {
     return result.data;
   }
   async save(seccion: string, cedula: CedulaPayload): Promise<BorradorResponse> {
-    if (this.idBorrador && !this.knownRemoteState) {
+    if (curpWorkspaceConsulta()) throw new Error('Expediente en modo consulta.');
+    if (this.idBorrador && (!this.knownRemoteState || this.loadedScope !== this.scope())) {
       throw new Error('No se ha podido recuperar la versión vigente del borrador. Vuelve al menú y reintenta la carga antes de guardar, para evitar sobrescribir información.');
     }
+    const scope = this.scope();
     try {
       const result = await firstValueFrom(this.http.post<ApiResponse<BorradorResponse>>(this.url, {
         idBorrador: this.idBorrador, seccion, cedula
       }, { headers: this.headers() }));
+      if (scope !== this.scope()) throw new Error('Cambió el borrador activo.');
       const data = this.unwrap(result, 'El servicio no confirmó el guardado del borrador.');
       const id = Number(data.idBorrador ?? this.idBorrador);
       if (!Number.isInteger(id) || id <= 0) throw new Error('El servicio no devolvió un idBorrador válido.');
-      localStorage.setItem(this.key(), String(id));
+      draftStorage(localStorage).setItem(this.key(), String(id));
       this.lastCedula = cedula;
-      this.knownRemoteState = true;
+      this.loadedScope = this.scope(); this.knownRemoteState = true;
       return data;
     } catch (error) { throw this.message(error, 'No fue posible guardar el borrador en el servidor.'); }
   }
   async guardarDefinitivo(cedula: KardexFinal) {
+    if (curpWorkspaceConsulta()) throw new Error('Expediente en modo consulta.');
     const id = this.idBorrador;
-    if (id && !this.knownRemoteState) throw new Error('Recupera el borrador antes de guardar.');
+    if (id && (!this.knownRemoteState || this.loadedScope !== this.scope())) throw new Error('Recupera el borrador antes de guardar.');
     if (Number(this.session.execute()?.userId) !== cedula.idUsuario) throw new Error('La sesión cambió. Vuelve a iniciar sesión.');
     try {
       const result = await firstValueFrom(this.http.post<ApiResponse<{ idCedula?: number; folio?: string }>>(
@@ -70,34 +77,45 @@ export class KardexSaveApiService {
 
   async get(): Promise<BorradorRecuperado | null> {
     const id = this.idBorrador;
-    if (!id) { this.lastCedula = null; this.knownRemoteState = true; return null; }
+    if (!id) { this.lastCedula = null; this.loadedScope = this.scope(); this.knownRemoteState = true; return null; }
+    const scope = this.scope();
     try {
       const result = await firstValueFrom(this.http.get<ApiResponse<BorradorRecuperado>>(`${this.url}/${id}`, { headers: this.headers() }));
+      if (scope !== this.scope()) throw new Error('Cambió el borrador activo.');
       const data = this.unwrap(result, 'No se pudo recuperar el borrador.');
       if (!data.cedula || typeof data.cedula !== 'object') throw new Error('El borrador recuperado no contiene una cédula válida.');
       this.lastCedula = data.cedula;
-      this.knownRemoteState = true;
+      this.loadedScope = this.scope(); this.knownRemoteState = true;
       return data;
     } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 404) {
-        localStorage.removeItem(this.key());
+      if (scope === this.scope() && error instanceof HttpErrorResponse && error.status === 404) {
+        draftStorage(localStorage).removeItem(this.key());
         this.lastCedula = null;
-        this.knownRemoteState = true;
+        this.loadedScope = this.scope(); this.knownRemoteState = true;
         return null;
       }
       this.knownRemoteState = false;
       throw this.message(error, 'No fue posible recuperar el borrador del servidor.');
     }
   }
-  async delete(): Promise<void> {
-    const id = this.idBorrador;
-    if (!id) return;
+  async delete(draftId = activeDraft()): Promise<void> {
+    if (curpWorkspaceConsulta()) throw new Error('Expediente en modo consulta.');
+    const key = this.key();
+    const storage = draftStorage(localStorage, draftId);
+    const raw = storage.getItem(key);
+    if (!raw) return;
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('El identificador del borrador no es válido.');
+    const scope = key + '/' + draftId;
     try {
       const result = await firstValueFrom(this.http.delete<ApiResponse<BorradorResponse>>(`${this.url}/${id}`, { headers: this.headers() }));
-      if (!result?.success) throw new Error(result.message || result.errors?.join(' · ') || 'El servidor no confirmó la eliminación.');
-      localStorage.removeItem(this.key());
-      this.lastCedula = null;
-      this.knownRemoteState = true;
+      if (key !== this.key()) throw new Error('Cambió la sesión activa.');
+      if (!result?.success) throw new Error(result?.message || result?.errors?.join(' · ') || 'El servidor no confirmó la eliminación.');
+      storage.removeItem(key);
+      if (this.loadedScope === scope) {
+        this.lastCedula = null;
+        this.knownRemoteState = true;
+      }
     } catch (error) { throw this.message(error, 'No se pudo eliminar el borrador del servidor.'); }
   }
   private message(error: unknown, fallback: string): Error {

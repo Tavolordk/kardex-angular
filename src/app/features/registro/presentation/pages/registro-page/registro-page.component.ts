@@ -1,7 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { certificadoConsulta, evaluacionesConsulta } from '../../../infrastructure/consulta-workspace';
+import { datosPersonaKardex } from '../../../domain/models/consulta-identidad';
+import { KardexConsultaApiService } from '../../../infrastructure/kardex-consulta-api.service';
+import { personalChecks, personalPercent, validCurp, normalizeCurp } from '../../../domain/models/registro-validation';
+import { curpWorkspaceConsulta, draftStorage, newDraft } from '../../../infrastructure/draft-workspace';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ASSETS } from '../../../../../core/constants/assets';
 import { GetCurrentSessionUseCase } from '../../../../auth/application/get-current-session.use-case';
 import { SignOutUseCase } from '../../../../auth/application/sign-out.use-case';
@@ -72,11 +77,27 @@ const DEFAULT_HELPER_VISIBILITY: HelperPanelVisibility = {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class RegistroPageComponent implements OnInit {
+  private readonly consulta = inject(KardexConsultaApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly curpState = signal<'idle'|'checking'|'verified'|'manual'|'error'>('idle');
+  readonly curpMessage = signal('Capture una CURP válida de 18 caracteres para habilitar el formulario.');
+  readonly kardexMessage = signal('');
+  readonly kardexError = signal(false);
+  readonly identityAllowed = computed(() => this.editMode ? this.rawValue().curp.trim().toUpperCase() === curpWorkspaceConsulta() : validCurp(this.rawValue().curp));
+  private identityCurp = '';
+  private lastRequestedCurp = '';
+  private requestId = 0;
+  private destroyed = false;
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly signOutUseCase = inject(SignOutUseCase);
   readonly flow = inject(KardexFlowService);
+  readonly institutional = this.activatedRoute.snapshot.data['consulta'] === true;
+  readonly editMode = this.activatedRoute.snapshot.data['edicion'] === true;
+  readonly readOnly = this.institutional && !this.editMode;
+  readonly certificate = this.institutional ? certificadoConsulta() : null;
+  readonly evaluations = this.institutional ? evaluacionesConsulta() : [];
   private readonly getSessionUseCase = inject(GetCurrentSessionUseCase);
   private readonly helperStorageKey = 'kardex.helper-panels.v1';
 
@@ -105,7 +126,7 @@ export class RegistroPageComponent implements OnInit {
   });
 
   readonly form = this.fb.group({
-    curp: ['', [Validators.required, Validators.minLength(18), Validators.maxLength(18)]],
+    curp: ['', [Validators.required, Validators.minLength(18), Validators.maxLength(18), (control: AbstractControl) => validCurp(String(control.value ?? '')) ? null : {curpInvalida:true}]],
     cuip: [''],
     numeroNomina: ['', Validators.required],
     nombres: ['', Validators.required],
@@ -126,7 +147,7 @@ export class RegistroPageComponent implements OnInit {
     documentoLicenciaNombre: [''],
     documentoLicenciaDataUrl: [''],
     gruposVulnerables: this.fb.control<string[]>([]),
-    dependientes: [''],
+    dependientes: ['', [Validators.min(0), Validators.pattern(/^\d+$/)]],
     entidadResidencia: ['', Validators.required],
     municipioResidencia: ['', Validators.required],
     calle: ['', Validators.required],
@@ -151,6 +172,7 @@ export class RegistroPageComponent implements OnInit {
   });
 
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  private readonly rawValue = computed(() => { this.formValue(); return this.form.getRawValue() as RegistroDraft; });
 
   readonly steps: StepPresentation[] = [
     {
@@ -187,20 +209,13 @@ export class RegistroPageComponent implements OnInit {
     }
   ];
 
-  private readonly requiredByStep: Record<RegistroStepKey, (keyof RegistroDraft)[]> = {
-    identificacion: ['curp', 'numeroNomina', 'nombres', 'primerApellido', 'fechaNacimiento', 'sexo', 'nacionalidad', 'entidadNacimiento', 'municipioNacimiento', 'estadoCivil'],
-    origen: ['entidadResidencia', 'municipioResidencia', 'calle', 'codigoPostal'],
-    contacto: ['contactos'],
-    fotografia: ['photoDataUrl']
-  };
-
   readonly sectionProgress = computed<SectionProgress[]>(() => {
-    const value = this.formValue() as RegistroDraft;
+    const value = this.rawValue();
     return [
-      { key: 'identificacion', label: 'Datos personales', percentage: this.percent(value, this.requiredByStep.identificacion) },
-      { key: 'origen', label: 'Residencia', percentage: this.percent(value, this.requiredByStep.origen) },
-      { key: 'contacto', label: 'Contacto', percentage: this.percent(value, this.requiredByStep.contacto) },
-      { key: 'fotografia', label: 'Fotografía y biométricos', percentage: this.percent(value, this.requiredByStep.fotografia) }
+      { key: 'identificacion', label: 'Datos personales', percentage: personalPercent(value,'identificacion') },
+      { key: 'origen', label: 'Residencia', percentage: personalPercent(value,'origen') },
+      { key: 'contacto', label: 'Contacto', percentage: personalPercent(value,'contacto') },
+      { key: 'fotografia', label: 'Fotografía y biométricos', percentage: personalPercent(value,'fotografia') }
     ];
   });
 
@@ -261,8 +276,8 @@ export class RegistroPageComponent implements OnInit {
 
   readonly activeIndex = computed(() => this.steps.findIndex(step => step.key === this.facade.activeStep()));
   readonly activeMeta = computed(() => this.steps[this.activeIndex()]);
-  readonly photoUrl = computed(() => (this.formValue() as RegistroDraft).photoDataUrl || '');
-  readonly photoName = computed(() => (this.formValue() as RegistroDraft).photoName || '');
+  readonly photoUrl = computed(() => this.rawValue().photoDataUrl || '');
+  readonly photoName = computed(() => this.rawValue().photoName || '');
 
   readonly hasVisiblePanels = computed(() => Object.values(this.helperVisibility()).some(Boolean));
 
@@ -284,7 +299,14 @@ export class RegistroPageComponent implements OnInit {
     // Solo admite secciones que ya están implementadas en el proyecto.
     const requested = this.activatedRoute.snapshot.queryParamMap.get('seccion');
     const section = this.sections.find(item => item.key === requested);
-    if (section) this.activeSection.set(section.key);
+    if (section && (this.institutional || section.key === 'datos' || !this.flow.hasCapture() || this.flow.hasSelectedProfile())) this.activeSection.set(section.key);
+    if (this.institutional) {
+      this.curpMessage.set(this.editMode ? 'CURP del expediente registrado; no editable.' : 'Expediente consultado.');
+      const grupo = this.activatedRoute.snapshot.queryParamMap.get('grupo');
+      const paso = this.steps.find(x=>x.key===grupo);
+      if (paso) this.facade.setStep(paso.key);
+      this.draftReady.set(true); return;
+    }
     // Al volver desde el menú, retomar el primer formulario pendiente sin
     // presentar otra lista de pasos ni obligar a repetir los ya completados.
     if (this.activeSection() === 'datos' && draft) {
@@ -297,42 +319,108 @@ export class RegistroPageComponent implements OnInit {
       if (paso) this.facade.setStep(paso.key);
     }
     const avisoCorreccion = typeof history !== 'undefined' ? history.state?.kardexValidacion : null;
-    if (typeof avisoCorreccion === 'string') this.navigationError.set(avisoCorreccion);
+    if (typeof avisoCorreccion === 'string' && !/CURP ya (?:está registrada|cuenta con un expediente registrado)/i.test(avisoCorreccion)) this.navigationError.set(avisoCorreccion);
+    this.identityCurp = normalizeCurp(draft?.curp ?? '');
+    this.destroyRef.onDestroy(() => { this.destroyed = true; this.requestId++; });
+    this.form.controls.curp.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(value => {
+      const curp = normalizeCurp(value);
+      if (this.identityCurp && curp !== this.identityCurp) {
+        // Nunca reasignar un borrador existente a otra identidad.
+        this.requestId++;
+        newDraft(); this.flow.beginCapture(); this.identityCurp = '';
+        this.form.reset({...EMPTY_REGISTRO_DRAFT, curp, rutaFoto:'',rutaLicencia:'',inicioLicencia:'',finLicencia:''}, {emitEvent:false});
+        this.form.controls.licenciaConducir.updateValueAndValidity();
+        this.form.controls.nacionalidad.updateValueAndValidity();
+        this.form.updateValueAndValidity();
+        void this.checkCurp(curp);
+        this.photoError.set(''); this.navigationError.set(''); this.facade.setStep('identificacion');
+        this.activeSection.set('datos');
+        return;
+      }
+      if (curp !== this.lastRequestedCurp || this.curpState() === 'idle') void this.checkCurp(curp);
+    });
+    if (this.identityCurp) void this.checkCurp(this.identityCurp);
+    if (!this.identityAllowed()) { this.activeSection.set('datos'); this.facade.setStep('identificacion'); }
     // Los paneles que antes leían localStorage en su constructor se crean DESPUÉS del GET.
     this.draftReady.set(true);
   }
 
   /** Las tarjetas del menú permiten abrir cada apartado de forma independiente.
    * Dentro de Datos personales sí se validan los campos antes de pasar al siguiente formulario. */
-  private invalidFields(step: RegistroStepKey): (keyof RegistroDraft)[] {
-    const fields: (keyof RegistroDraft)[] = [...this.requiredByStep[step]];
-    if (step === 'identificacion') {
-      const nationality = this.form.controls.nacionalidad.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-      if (nationality && !nationality.includes('MEX')) {
-        for (const field of ['entidadNacimiento', 'municipioNacimiento'] as const) {
-          const index = fields.indexOf(field);
-          if (index !== -1) fields.splice(index, 1);
-        }
-      }
-      if (this.form.controls.licenciaConducir.value === 'si') {
-        fields.push('numeroLicencia', 'documentoLicenciaDataUrl');
-      }
+  async checkCurp(value = this.form.controls.curp.value): Promise<void> {
+    if (this.institutional) return;
+    const curp = normalizeCurp(value);
+    this.lastRequestedCurp = curp;
+    const request = ++this.requestId;
+    const current = () => !this.destroyed && request === this.requestId && normalizeCurp(this.form.controls.curp.value) === curp;
+    this.curpState.set('idle');
+    this.kardexMessage.set('');
+    this.kardexError.set(false);
+    if (!validCurp(curp)) {
+      this.curpMessage.set(curp.length === 18 ? 'CURP inválida: revise su estructura y dígito verificador.' : 'Capture los 18 caracteres de la CURP.');
+      return;
     }
-    const missing = fields.filter(key => {
-      const control = this.form.get(key);
-      const value = control?.value;
-      const empty = Array.isArray(value) ? value.length === 0 : !String(value ?? '').trim();
-      if (empty || control?.invalid) control?.markAsTouched();
-      return empty || !!control?.invalid;
-    });
-    if (step === 'fotografia' && this.photoError()) missing.push('photoDataUrl');
+    this.identityCurp = curp;
+    this.curpState.set('checking');
+    this.curpMessage.set('Consultando RENAPO…');
+    this.kardexMessage.set('Consultando datos existentes en Kardex…');
+    // Las consultas son independientes. Ninguna bloquea la captura o el guardado.
+    await Promise.all([
+      (async () => {
+        try {
+          const person = await this.consulta.searchPerson(curp);
+          if (!current()) return;
+          if (!person.existe) {
+            this.kardexMessage.set('Kardex: no se encontraron datos previos. Continúe con la captura.');
+            return;
+          }
+          const fields = datosPersonaKardex(person, curp);
+          const keys = ['nombres', 'primerApellido', 'segundoApellido', 'fechaNacimiento'] as const;
+          for (const key of keys) {
+            const control = this.form.controls[key];
+            const field = fields[key];
+            // No sobrescribir un borrador ni una edición manual durante la consulta.
+            if (field && !control.value.trim() && !control.dirty) control.setValue(field);
+          }
+          this.kardexMessage.set('Kardex: se encontró un registro previo. Puede revisar los datos y continuar.');
+        } catch {
+          if (!current()) return;
+          this.kardexError.set(true);
+          this.kardexMessage.set('Kardex: no se pudo consultar la información previa. Puede continuar con la captura.');
+        }
+      })(),
+      (async () => {
+        try {
+          const result = await this.consulta.renapo(curp);
+          if (!current()) return;
+          this.curpState.set(result === 'encontrada' ? 'verified' : 'manual');
+          this.curpMessage.set(result === 'encontrada' ? 'RENAPO: la CURP existe.' : 'RENAPO: la CURP no existe en el registro consultado.');
+        } catch {
+          if (!current()) return;
+          this.curpState.set('error');
+          this.curpMessage.set('RENAPO: no fue posible confirmar si la CURP existe. Puede continuar con la captura.');
+        }
+      })()
+    ]);
+  }
+  private invalidFields(step: RegistroStepKey): (keyof RegistroDraft)[] {
+    const issues = personalChecks(this.form.getRawValue() as RegistroDraft,step).issues;
+    const missing = [...new Set(issues.map(i=>i.key))];
+    for (const key of missing) this.form.get(key)?.markAsTouched();
+    if (step==='fotografia' && this.photoError() && !missing.includes('photoDataUrl')) missing.push('photoDataUrl');
     return missing;
+  }
+  private ensureIdentity(): boolean {
+    if (this.identityAllowed()) return true;
+    this.activeSection.set('datos'); this.facade.setStep('identificacion'); this.navigationError.set(this.curpMessage());
+    return false;
   }
 
   private validateCurrentStep(): boolean {
+    if (!this.ensureIdentity()) return false;
     const missing = this.invalidFields(this.facade.activeStep());
     if (missing.length) {
-      this.navigationError.set(`Complete los ${missing.length} campos obligatorios antes de continuar. Revise los campos marcados.`);
+      this.navigationError.set(`Revise: ${personalChecks(this.form.getRawValue() as RegistroDraft,this.facade.activeStep()).issues.map(i=>i.label).join(" · ") || this.photoError()}.`);
       return false;
     }
     this.navigationError.set('');
@@ -343,6 +431,9 @@ export class RegistroPageComponent implements OnInit {
   selectPersonalStep(step: RegistroStepKey): void {
     if (this.activeSection() !== 'datos' || this.facade.isSaving()) return;
     if (!this.steps.some(item => item.key === step)) return;
+    if (this.readOnly) { this.facade.setStep(step); return; }
+    if (step !== 'identificacion' && !this.ensureIdentity()) return;
+    if (step !== 'identificacion' && this.invalidFields('identificacion').length) { this.navigationError.set('Complete los datos de identificación antes de continuar.'); return; }
     this.navigationError.set('');
     this.facade.setStep(step);
   }
@@ -359,6 +450,7 @@ export class RegistroPageComponent implements OnInit {
   }
 
   async next(): Promise<void> {
+    if (this.readOnly) { if (this.activeIndex() < this.steps.length - 1) this.facade.setStep(this.steps[this.activeIndex()+1].key); else await this.goToMenu(); return; }
     if (this.activeSection() !== 'datos' || this.facade.isSaving()) return;
     if (this.activeIndex() === this.steps.length - 1) {
       await this.finishSection();
@@ -379,7 +471,8 @@ export class RegistroPageComponent implements OnInit {
    * Los historiales ECCC y de certificación son de consulta; no se marcan
    * artificialmente como completos. */
   async finishSection(): Promise<void> {
-    if (this.facade.isSaving()) return;
+    if (this.readOnly) return;
+    if (this.facade.isSaving() || !this.ensureIdentity()) return;
     this.navigationError.set('');
     const section = this.activeSection();
     if (section === 'datos') {
@@ -417,6 +510,7 @@ export class RegistroPageComponent implements OnInit {
         return;
       }
     }
+    if (this.editMode) { await this.goToMenu(); return; }
     if (section === 'datos') {
       // La validación inicial es el siguiente destino, nunca el menú.
       this.flow.invalidateReview();
@@ -430,6 +524,8 @@ export class RegistroPageComponent implements OnInit {
   /** La navegación entre apartados se ofrece únicamente tras la confirmación,
    * o para consultar certificación desde Control de confianza. */
   continueToNext(): void {
+    if (!this.ensureIdentity()) return;
+    if (this.editMode) { void this.goToMenu(); return; }
     if (this.activeSection() === 'datos') {
       void this.router.navigateByUrl('/validacion-inicial');
       return;
@@ -454,7 +550,19 @@ export class RegistroPageComponent implements OnInit {
 
   /** Si se regresa desde Datos personales, conserva también el borrador parcial. */
   async goToMenu(): Promise<void> {
+    if (this.readOnly) { await this.router.navigateByUrl('/consulta/expediente'); return; }
+    if (this.editMode) {
+      if (this.facade.isSaving()) return;
+      await this.saveDraft();
+      if (this.facade.saveState() === 'saved') await this.router.navigateByUrl('/consulta/expediente/editar');
+      return;
+    }
     if (this.facade.isSaving()) return;
+    if (this.flow.hasCapture() && !this.identityAllowed()) {
+      await this.router.navigateByUrl('/menu');
+      return;
+    }
+    if (!this.ensureIdentity()) return;
     if (['datos', 'reclutamiento', 'condiciones-laborales'].includes(this.activeSection()) && !this.sectionFinished()) {
       await this.saveDraft();
       if (!['saved','local'].includes(this.facade.saveState())) {
@@ -463,7 +571,7 @@ export class RegistroPageComponent implements OnInit {
       }
     }
     const completed = this.sectionFinished() ? this.activeSection() : null;
-    await this.router.navigate([this.flow.hasSelectedProfile() ? '/menu' : '/registro'], {
+    await this.router.navigate([this.flow.canOpenMenu() ? '/menu' : '/registro'], {
       queryParams: completed ? { completada: completed } : undefined
     });
   }
@@ -473,7 +581,8 @@ export class RegistroPageComponent implements OnInit {
   }
 
   async saveDraft(): Promise<void> {
-    if (this.facade.isSaving()) return;
+    if (this.readOnly) return;
+    if (this.facade.isSaving() || !this.ensureIdentity()) return;
     if (this.activeSection() === 'condiciones-laborales') this.conditionsPanel()?.captureDraft();
     // El correo es la única excepción a la captura en mayúsculas.
     // Se normaliza nuevamente al persistir para no depender solo de la UI.
@@ -523,7 +632,8 @@ export class RegistroPageComponent implements OnInit {
     }
 
     const reader = new FileReader();
-    reader.onload = () => this.form.patchValue({ photoDataUrl: String(reader.result ?? ''), rutaFoto: '', photoName: file.name });
+    const curp = this.form.controls.curp.value;
+    reader.onload = () => { if (this.identityAllowed() && curp === this.form.controls.curp.value) this.form.patchValue({ photoDataUrl: String(reader.result ?? ''), rutaFoto: '', photoName: file.name }); };
     reader.readAsDataURL(file);
   }
 
@@ -534,7 +644,7 @@ export class RegistroPageComponent implements OnInit {
 
   async logout(): Promise<void> {
     try {
-      if (typeof window !== 'undefined') window.sessionStorage.removeItem('kardex.modulos.v1.' + encodeURIComponent(this.session?.userId || 'invitado') + '.salud');
+      if (typeof window !== 'undefined') draftStorage(sessionStorage).removeItem('kardex.modulos.v1.' + encodeURIComponent(this.session?.userId || 'invitado') + '.salud');
       this.flow.clear();
       await this.signOutUseCase.execute();
     } finally {
@@ -570,12 +680,4 @@ export class RegistroPageComponent implements OnInit {
     }
   }
 
-  private percent(value: RegistroDraft, keys: (keyof RegistroDraft)[]): number {
-    const complete = keys.filter(key => {
-      const current = value[key];
-      if (Array.isArray(current)) return current.length > 0;
-      return String(current ?? '').trim().length > 0;
-    }).length;
-    return Math.round((complete / keys.length) * 100);
-  }
 }

@@ -143,3 +143,77 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .exp-tab__number { width:1.4rem; height:1.4rem; }
 }
 
+
+/* Alineación por fila: las etiquetas largas y los mensajes de validación
+   comparten pistas de altura sin truncar texto ni mover los controles vecinos. */
+@supports (grid-template-rows: subgrid) {
+  .exp-form-grid { row-gap: 0; }
+  .exp-form-grid > .exp-field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    row-gap: 0;
+    margin-block-end: 15px;
+    align-items: start;
+  }
+  .exp-form-grid > .exp-field > span {
+    grid-row: 1;
+    margin-block-end: 6px;
+    overflow-wrap: anywhere;
+  }
+  .exp-form-grid > .exp-field > :is(input, select, textarea) {
+    grid-row: 2;
+    align-self: start;
+  }
+  .exp-form-grid > .exp-field > :is(input, select) {
+    height: 2.75rem;
+  }
+  .exp-form-grid > .exp-field > small { grid-row: 3; margin-block-start: 4px; }
+  .exp-form-grid > .exp-field > em { grid-row: 4; margin-block-start: 4px; }
+  .exp-form-grid > .exp-form-grid-heading { margin-block-end: 10px; }
+}
+/* Alternativa para navegadores antiguos sin subgrid. */
+@supports not (grid-template-rows: subgrid) {
+  .exp-form-grid > .exp-field > span { min-height: 2.8em; }
+  .exp-form-grid > .exp-field > :is(input, select) { height: 2.75rem; }
+  @media (max-width: 620px) {
+    .exp-form-grid > .exp-field > span { min-height: 0; }
+  }
+}
+
+/* Etiquetas largas: el indicador obligatorio acompaña a la última palabra.
+   Los campos amplios toman dos columnas solo cuando caben dos pistas reales. */
+.exp-form-grid {
+  container-type: inline-size;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.exp-form-grid > .exp-field > .exp-field-label {
+  word-break: normal;
+  overflow-wrap: break-word;
+  align-self: end;
+}
+.exp-field > .exp-field-label > b {
+  display: inline;
+  margin-left: 0;
+  white-space: nowrap;
+}
+@container (min-width: 31rem) {
+  .exp-form-grid > .exp-field--long { grid-column: span 2; }
+}
+@container (max-width: 30.999rem) {
+  .exp-form-grid > .exp-field--long { grid-column: auto; }
+}
+@supports not (grid-template-rows: subgrid) {
+  .exp-form-grid > .exp-field > .exp-field-label { align-self: stretch; }
+}
+
+/* Comprobantes asociados al registro: acciones consistentes y nombre sin recortes. */
+.exp-document-upload h4 b { color: #a35861; }
+.exp-document-card > div:first-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.exp-document-card small { margin: 0; color: #657487; }
+.exp-document-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+.exp-document-actions button { border: 1px solid #d6dfe6; border-radius: 8px; padding: 7px 12px; color: #43566a; background: #fff; }
+.exp-document-actions button:hover { background: #eef4f8; text-decoration: none; }
+.exp-document-actions button:last-child { color: #43566a; }
+.exp-document-upload .exp-document-actions button:last-child { color: #a35861; border-color: #e0c6c9; }
+@media (max-width: 620px) { .exp-document-card { flex-wrap: wrap; } .exp-document-actions { width: 100%; justify-content: flex-end; } }

@@ -52,9 +52,16 @@ export class InitialValidationPageComponent implements OnInit {
 
   async confirm(): Promise<void> {
     const draft = this.draft();
-    if (!draft || !this.complete() || !draft.curp.trim()) return;
-    this.flow.confirmInitialReview(draft.curp);
-    await this.router.navigateByUrl('/consulta');
+    if (this.loading() || !draft || !this.complete() || !draft.curp.trim()) return;
+    this.loading.set(true);
+    try {
+      this.flow.confirmInitialReview(draft.curp);
+      if (this.flow.hasCapture() && this.flow.selectProfile(draft.curp)) {
+        await this.router.navigate(['/menu'], { queryParams: { completada: 'datos' } });
+      } else {
+        await this.router.navigateByUrl('/consulta');
+      }
+    } finally { this.loading.set(false); }
   }
 
   toggleSidebar(): void { this.sidebarOpen.update(open => !open); }

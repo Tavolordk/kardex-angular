@@ -1,4 +1,4 @@
-import { referenciaLocal, opcionProvisionalUnica } from '../../catalogos/domain/models/catalogos-locales';
+import { referenciaLocal, opcionProvisionalUnica, catalogoLocal } from '../../catalogos/domain/models/catalogos-locales';
 import { claveCatalogo, fechaIso, jornadaCompatible, jornadasRemotas, vigenciaJornada, normalizarFechasFinal } from './kardex-final-compat';
 import type { AdaptacionFinal } from './kardex-final-compat';
 import { opcionSeleccionada } from '../../catalogos/domain/models/seleccion-catalogo';
@@ -69,7 +69,10 @@ export async function buildKardexFinal(
   };
   const pendiente = (error: unknown) => { errores.add(error instanceof Error ? error.message : String(error)); return null; };
   const refLocal = (clave: string, valor: unknown, requerido = false) => {
-    try { return referenciaLocal(clave, claveCatalogo(valor), requerido); } catch(e) { return pendiente(e); }
+    const seleccion = claveCatalogo(valor);
+    // Un catálogo todavía no publicado puede quedar vacío en el JSON temporal.
+    if (adaptacion.temporal && !seleccion && !catalogoLocal(clave).length) return null;
+    try { return referenciaLocal(clave, seleccion, requerido); } catch(e) { return pendiente(e); }
   };
   const localId = (clave: string, valor: unknown, requerido = false) => refLocal(clave,valor,requerido)?.id ?? null;
   const cache = new Map<CatalogoEndpoint, Promise<CatalogoOption[]>>();
@@ -364,7 +367,15 @@ export async function buildKardexFinal(
         fechaAcreditacion: r['accreditationDate'],
       })),
     };
-  Object.assign(secciones, await moduleSections(user, id, idJerarquia, local, refLocal, archivosPendientes));
+  const esSinDatos = async (endpoint: CatalogoEndpoint, valor: string): Promise<boolean> => {
+    // No asumir que el ID 1 es SIN DATOS: verificar la descripción del catálogo vigente.
+    const request = cache.get(endpoint) ?? api.obtener(endpoint);
+    cache.set(endpoint, request);
+    const options = await request;
+    const selected = opcionSeleccionada(options, claveCatalogo(valor));
+    return !!selected && normalized(selected.label) === 'SIN DATOS';
+  };
+  Object.assign(secciones, await moduleSections(user, id, idJerarquia, local, refLocal, archivosPendientes, esSinDatos, avisos));
   const finales = normalizarFechasFinal(secciones, errores) as Record<string, unknown>;
   if (errores.size) {
     if (!adaptacion.erroresPreparacion) throw new Error([...errores].join(' · '));

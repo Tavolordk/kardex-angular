@@ -1,3 +1,4 @@
+import { draftStorage } from './draft-workspace';
 import { Injectable } from '@angular/core';
 import { EMPTY_REGISTRO_DRAFT, RegistroDraft } from '../domain/models/registro.model';
 import { RegistroRepository } from '../domain/repositories/registro.repository';
@@ -7,7 +8,7 @@ export class LocalStorageRegistroRepository extends RegistroRepository {
   private readonly key = 'kardex.registro.draft.v2';
 
   async loadDraft(): Promise<RegistroDraft | null> {
-    const raw = localStorage.getItem(this.key);
+    const raw = draftStorage(localStorage).getItem(this.key);
     if (!raw) return null;
 
     try {
@@ -19,10 +20,10 @@ export class LocalStorageRegistroRepository extends RegistroRepository {
   }
 
   async saveDraft(draft: RegistroDraft): Promise<void> {
-    localStorage.setItem(this.key, JSON.stringify(draft));
+    draftStorage(localStorage).setItem(this.key, JSON.stringify(draft));
   }
 
   async clearDraft(): Promise<void> {
-    localStorage.removeItem(this.key);
+    draftStorage(localStorage).removeItem(this.key);
   }
 }

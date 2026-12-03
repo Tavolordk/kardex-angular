@@ -86,7 +86,20 @@
           </fieldset>
 
           <div class="field-group captcha-group">
-            <label for="captcha">Captcha</label>
+            <div class="captcha-heading">
+              <label for="captcha">Captcha</label>
+              <span id="captcha-timer" class="timer-chip captcha-timer"
+                [class.captcha-timer-warning]="captchaSecondsRemaining() > 0 && captchaSecondsRemaining() <= 30"
+                role="timer" aria-live="off">
+                @if (captchaLoading()) {
+                  Renovando código…
+                } @else if (captchaId()) {
+                  Vigencia {{ formatCaptchaTimer() }}
+                } @else {
+                  Sin código vigente
+                }
+              </span>
+            </div>
             <div class="captcha-row">
               <div class="captcha-code" aria-label="Código captcha">
                 @if (captchaImage()) {
@@ -95,20 +108,23 @@
                   <span class="captcha-status">{{ captchaLoading() ? 'Generando...' : 'No disponible' }}</span>
                 }
               </div>
-              <button class="captcha-refresh" type="button" aria-label="Generar otro captcha" (click)="refreshCaptcha()" [disabled]="captchaLoading()">
+              <button class="captcha-refresh" type="button" aria-label="Generar otro captcha" (click)="refreshCaptcha()" [disabled]="captchaLoading() || busy()">
                 <img [src]="assets.icons.refresh" alt="" />
               </button>
             </div>
             <div class="field-shell captcha-input" [class.invalid]="credentialsForm.controls.captcha.touched && credentialsForm.controls.captcha.invalid">
               <span class="field-icon"><img [src]="assets.icons.shield" alt="" /></span>
-              <input appInputCase id="captcha" type="text" inputmode="text" minlength="5" maxlength="5" pattern="[A-Za-z0-9]{5}" formControlName="captcha" autocomplete="off" placeholder="Ingresa el código captcha" [attr.aria-invalid]="credentialsForm.controls.captcha.touched && credentialsForm.controls.captcha.invalid" aria-describedby="captcha-error" />
+              <input appInputCase id="captcha" type="text" inputmode="text" minlength="5" maxlength="5" pattern="[A-Za-z0-9]{5}" formControlName="captcha" autocomplete="off" placeholder="Ingresa el código captcha" [attr.aria-invalid]="credentialsForm.controls.captcha.touched && credentialsForm.controls.captcha.invalid" [readOnly]="captchaLoading() || busy() || !captchaId() || captchaSecondsRemaining() === 0" aria-describedby="captcha-timer captcha-error" />
             </div>
+            @if (captchaError()) {
+              <p class="field-error" role="alert">{{ captchaError() }} Utiliza el botón de renovación para volver a intentarlo.</p>
+            }
             @if (credentialsForm.controls.captcha.touched && credentialsForm.controls.captcha.invalid) {
               <p class="field-error" id="captcha-error">{{ credentialsForm.controls.captcha.hasError('required') ? 'Ingresa el captcha.' : 'El captcha debe contener 5 caracteres válidos y coincidir con la imagen.' }}</p>
             }
           </div>
 
-          <button class="continue-button" type="submit" [disabled]="busy() || captchaLoading()">
+          <button class="continue-button" type="submit" [disabled]="busy() || captchaLoading() || !captchaId() || captchaSecondsRemaining() === 0">
             <span>{{ busy() ? 'Validando...' : 'Continuar' }}</span>
             <img [src]="assets.icons.arrowRight" alt="" />
           </button>

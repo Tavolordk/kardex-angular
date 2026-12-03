@@ -98,10 +98,10 @@ export class HttpAuthRepository implements AuthRepository {
 
     try {
       const response = await firstValueFrom(
-        this.http.post<ApiResponse<SesionResponse>>(`${this.loginBase}/verificar-codigo`, body, { headers })
+        this.http.post<ApiResponse<SesionResponse>>(`${this.loginBase}/verificar-codigo`, body, { headers, observe: 'response' })
       );
-      const data = this.unwrap<SesionResponse>(response, 'No fue posible verificar el código.');
-      const session = this.toSession(data, current.email);
+      const data = this.unwrap<SesionResponse>(response.body!, 'No fue posible verificar el código.');
+      const session = this.toSession(data, current.email, response.headers.get('Date'));
       this.writeSession(session);
       window.localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify({ sid: session.sid ?? session.userId, at: Date.now() }));
       this.activeChallenge = null;
@@ -121,10 +121,10 @@ export class HttpAuthRepository implements AuthRepository {
       }
       if (current.refreshToken !== initial.refreshToken) return current; // Otra pestaña renovó.
       const response = await firstValueFrom(this.http.post<ApiResponse<SesionResponse>>(
-        `${this.loginBase}/refrescar-token`, { refreshToken: current.refreshToken }
+        `${this.loginBase}/refrescar-token`, { refreshToken: current.refreshToken }, { observe: 'response' }
       ).pipe(timeout(10_000)));
-      const data = this.unwrap(response, 'No fue posible renovar la sesión.');
-      const session = this.toSession(data, current.userId);
+      const data = this.unwrap(response.body!, 'No fue posible renovar la sesión.');
+      const session = this.toSession(data, current.userId, response.headers.get('Date'));
       // No resucitar una sesión cerrada o reemplazada mientras esperaba la respuesta.
       const latest = this.getStoredSession();
       if (!latest || latest.refreshToken !== current.refreshToken) throw new Error('La sesión cambió durante la renovación.');
@@ -158,7 +158,7 @@ export class HttpAuthRepository implements AuthRepository {
   getSession(): AuthSession | null {
     const session = this.getStoredSession();
     if (!session) return null;
-    if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.now() >= Math.min(deadline(session.expiresAt), deadline(session.sessionExpiresAt))) return null;
+    if (!session.accessToken || !session.refreshToken || Date.now() >= deadline(session.sessionExpiresAt)) return null;
     return session;
   }
 
@@ -182,9 +182,18 @@ export class HttpAuthRepository implements AuthRepository {
     if (typeof window !== 'undefined') window.localStorage.setItem(this.storageKey, JSON.stringify(session));
   }
 
-  private toSession(data: SesionResponse, fallbackUserId: string): AuthSession {
+  private toSession(data: SesionResponse, fallbackUserId: string, responseDate: string | null): AuthSession {
     if (!data.accessToken || !data.refreshToken) throw new Error('La respuesta de sesión está incompleta.');
     const claims = this.decodeJwt(data.accessToken);
+    const now = Date.now();
+    const reportedEnd = deadline(data.expiresAtUtc);
+    const accessEnd = Number.isFinite(reportedEnd) ? reportedEnd : deadline(this.jwtExpiration(data.accessToken));
+    const ttl = Number(data.expiresIn) * 1000;
+    const responseTime = deadline(responseDate);
+    const serverNow = Number.isFinite(responseTime) ? responseTime
+      : Number.isFinite(accessEnd) && ttl > 0 ? accessEnd - ttl : now;
+    const localDeadline = (utc: number) => new Date(now + utc - serverNow).toISOString();
+    const hardEnd = deadline(data.sessionExpiresAtUtc);
     return {
       userId: String(claims?.['idUsuario'] ?? claims?.['sub'] ?? fallbackUserId),
       displayName: String(claims?.['nombreCompleto'] ?? claims?.['nombre'] ?? fallbackUserId ?? 'Usuario Kardex'),
@@ -193,8 +202,8 @@ export class HttpAuthRepository implements AuthRepository {
       refreshToken: data.refreshToken,
       tokenType: data.tokenType ?? 'Bearer',
       expiresIn: data.expiresIn,
-      expiresAt: Number.isFinite(Date.parse(data.expiresAtUtc)) ? data.expiresAtUtc : this.jwtExpiration(data.accessToken) || new Date(Date.now() + (Number.isFinite(data.expiresIn) ? Math.max(0,data.expiresIn) : 0) * 1000).toISOString(),
-      sessionExpiresAt: data.sessionExpiresAtUtc ?? null,
+      expiresAt: Number.isFinite(accessEnd) ? localDeadline(accessEnd) : new Date(now + (ttl > 0 ? ttl : 0)).toISOString(),
+      sessionExpiresAt: Number.isFinite(hardEnd) ? localDeadline(hardEnd) : null,
       sid: data.sid ?? null
     };
   }

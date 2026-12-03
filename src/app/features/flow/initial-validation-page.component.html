@@ -8,9 +8,9 @@
       <app-section-header title="Validación inicial" subtitle="Revisión de los datos capturados en el registro inicial" [showBadges]="false" />
       <div class="flow-content">
         <nav class="flow-steps" aria-label="Etapas del proceso">
-          <a routerLink="/consulta" class="flow-step flow-step--done"><span>1</span> Consulta</a>
-          <a routerLink="/registro" class="flow-step flow-step--done"><span>2</span> Registro</a>
-          <span class="flow-step flow-step--current" aria-current="step"><span>3</span> Validación inicial</span>
+          <a routerLink="/panel-registro" class="flow-step"><span>1</span> Registro</a>
+          <span aria-current="step" class="flow-step flow-step--current"><span>2</span> Validación inicial</span>
+          <a routerLink="/consulta" class="flow-step"><span>3</span> Consulta</a>
           <span class="flow-step"><span>4</span> Menú</span>
         </nav>
         <section class="flow-card" aria-labelledby="review-title">

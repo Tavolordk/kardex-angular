@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { draftStorage } from '../../../infrastructure/draft-workspace';
 import { valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
 import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
 import { CatalogosCapturaService } from '../../../../catalogos/infrastructure/catalogos-captura.service';
@@ -30,6 +32,8 @@ interface RecruitmentProcess {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ReclutamientoHistorialComponent implements OnInit {
+  readonly editMode = inject(ActivatedRoute).snapshot.data['edicion'] === true;
+  readonly readOnly = inject(ActivatedRoute).snapshot.data['consulta'] === true && !this.editMode;
   private readonly confirmation = inject(ConfirmationService);
   readonly captura = inject(CatalogosCapturaService);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -44,11 +48,12 @@ export class ReclutamientoHistorialComponent implements OnInit {
   readonly processes = signal<RecruitmentProcess[]>(this.restoreProcesses());
   private readonly storageKey = 'kardex.demo.reclutamiento.v2';
   private restoreProcesses(): RecruitmentProcess[] {
-    try { return JSON.parse(localStorage.getItem('kardex.demo.reclutamiento.v2') || '[]') as RecruitmentProcess[]; }
+    try { return JSON.parse(draftStorage(localStorage).getItem('kardex.demo.reclutamiento.v2') || '[]') as RecruitmentProcess[]; }
     catch { return []; }
   }
   private persistProcesses(): void {
-    try { localStorage.setItem(this.storageKey, JSON.stringify(this.processes())); } catch { /* Demo storage can be unavailable. */ }
+    if (this.readOnly) return;
+    try { draftStorage(localStorage).setItem(this.storageKey, JSON.stringify(this.processes())); } catch { /* Demo storage can be unavailable. */ }
   }
   readonly editingIndex = signal<number | null>(null);
 

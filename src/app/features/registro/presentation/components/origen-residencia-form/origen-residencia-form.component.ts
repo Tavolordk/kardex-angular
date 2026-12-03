@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,6 +16,8 @@ import { CatalogosService } from '../../../../catalogos/infrastructure/catalogos
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class OrigenResidenciaFormComponent implements OnInit {
+  readonly editMode = inject(ActivatedRoute).snapshot.data['edicion'] === true;
+  readonly readOnly = inject(ActivatedRoute).snapshot.data['consulta'] === true && !this.editMode;
   private readonly catalogos = inject(CatalogosService);
   private readonly destroyRef = inject(DestroyRef);
   readonly form = input.required<FormGroup>();

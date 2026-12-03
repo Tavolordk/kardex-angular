@@ -241,3 +241,17 @@
 }
 .vulnerability-label { flex-wrap:wrap; gap:.25rem .5rem; }
 .vulnerability-label strong,.vulnerability-label span { min-width:0; max-width:100%; white-space:normal; }
+.curp-check-row {display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:16px;align-items:end;margin-bottom:20px;}
+.curp-check-message{font:600 13px/1.45 var(--font-body);border:1px solid #dce3ea;border-radius:10px;padding:10px 12px;color:#435063;background:#f7f9fb;min-height:42px;box-sizing:border-box;}
+.curp-check-message.curp-error{background:#fff4f5;border-color:#e7bdc5;color:#942f44;}
+.curp-retry{display:inline-block;margin-left:8px;padding:6px 10px;border:1px solid #a35c6a;border-radius:7px;background:white;color:#842f41;cursor:pointer;}
+.identity-fieldset{border:0;padding:0;margin:0;min-width:0;width:100%;height:auto;grid-template-rows:auto;grid-auto-rows:minmax(62px,auto);}
+.identity-fieldset:disabled{opacity:.58;}
+.identity-fieldset input:disabled,.identity-fieldset select:disabled{background:#edf0f4;color:#536071;cursor:not-allowed;}
+@media(max-width:700px){.curp-check-row{grid-template-columns:1fr;gap:8px;}}
+
+.curp-check-message.curp-warning:not(.curp-error){background:#fff9ed;border-color:#e5ca90;color:#785719;}
+
+.curp-check-status { display:grid; gap:6px; min-width:0; }
+.curp-check-message.curp-success { background:#edf7f0; border-color:#b9d9c3; color:#285e3a; }
+.curp-check-row { align-items:start; }

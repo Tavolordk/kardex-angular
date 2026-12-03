@@ -106,6 +106,7 @@ export class ContactoFormComponent implements OnInit {
   }
 
   openNew(): void {
+    if (this.contacts().length >= 2) return;
     this.editingIndex.set(null);
     this.contactForm.reset({ nombre: '', telefono: '', parentesco: '' });
     this.modalOpen.set(true);
@@ -128,6 +129,7 @@ export class ContactoFormComponent implements OnInit {
     const value = this.contactForm.getRawValue();
     const current = [...this.contacts()];
     const index = this.editingIndex();
+    if (index === null && current.length >= 2) return;
     if (index === null) current.push({ id: `contact-${Date.now()}`, ...value });
     else current[index] = { ...current[index], ...value };
     const control = this.form().get('contactosEmergencia');

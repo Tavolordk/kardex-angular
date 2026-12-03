@@ -5,6 +5,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'app-usuarios-icon',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display: inline-grid; place-items: center; }
+    svg { display: block; width: var(--usuarios-icon-size, 18px); height: var(--usuarios-icon-size, 18px); }
+  `],
   template: `
     @switch (name()) {
       @case ('info') {

@@ -42,6 +42,10 @@ export class LoginPageComponent {
   private readonly getCurrentSession = inject(GetCurrentSessionUseCase);
   private readonly destroyRef = inject(DestroyRef);
   private timerId: number | null = null;
+  private readonly captchaTtlSeconds = 120;
+  private captchaTimerId: number | null = null;
+  private captchaExpiresAt = 0;
+  private destroyed = false;
   private lastCredentials: AccessCredentials | null = null;
 
   @ViewChildren('codeInput') private codeInputs!: QueryList<ElementRef<HTMLInputElement>>;
@@ -59,6 +63,8 @@ export class LoginPageComponent {
   readonly captchaImage = signal('');
   readonly captchaToken = signal<string | null>(null);
   readonly captchaLoading = signal(false);
+  readonly captchaSecondsRemaining = signal(0);
+  readonly captchaError = signal('');
   readonly challenge = signal<VerificationChallenge | null>(null);
   readonly secondsRemaining = signal(120);
   readonly busy = signal(false);
@@ -90,7 +96,16 @@ export class LoginPageComponent {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopTimer());
+    const onVisibilityChange = () => {
+      if (!document.hidden) this.updateCaptchaTimer();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.stopTimer();
+      this.stopCaptchaTimer();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    });
     const subscription = this.activatedRoute.queryParamMap.subscribe(params => this.sessionNotice.set(loginSessionMessage(params.get('sesion'))));
     this.destroyRef.onDestroy(() => subscription.unsubscribe());
     this.applyChannelRules(this.credentialsForm.controls.channel.value);
@@ -122,7 +137,7 @@ export class LoginPageComponent {
     // Una sesión existente también queda bloqueada tras cambio de versión.
     if (this.getCurrentSession.execute()) {
       const requested = this.activatedRoute.snapshot.queryParamMap.get('returnUrl');
-      const destination = requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/consulta';
+      const destination = requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/panel-registro';
       void this.router.navigateByUrl(destination, { replaceUrl: true });
     } else {
       // No volver a generar un captcha ya introducido por el usuario.
@@ -141,6 +156,12 @@ export class LoginPageComponent {
 
 
   async submitCredentials(): Promise<void> {
+    if (this.destroyed || this.busy() || this.captchaLoading() || this.step() !== 'credentials') return;
+    // Comprobar la vigencia real, incluso si la pestaña estuvo inactiva.
+    if (!this.captchaId() || Date.now() >= this.captchaExpiresAt) {
+      await this.loadCaptcha(false);
+      return;
+    }
     this.sessionNotice.set('');
     if (!this.termsAcceptance.isAccepted()) {
       this.termsAccepted.set(false);
@@ -180,7 +201,7 @@ export class LoginPageComponent {
         this.credentialsForm.controls.captcha.setErrors({ invalidCaptcha: true });
         this.errorMessage.set('El código captcha no coincide.');
         this.focusAlert();
-        await this.refreshCaptcha(false);
+        await this.loadCaptcha(false);
         return;
       }
       this.captchaToken.set(captchaValidation.token);
@@ -190,14 +211,20 @@ export class LoginPageComponent {
       this.challenge.set(challenge);
       this.verificationForm.reset({ d1: '', d2: '', d3: '', d4: '', d5: '', d6: '' });
       this.step.set('verification');
+      this.stopCaptchaTimer();
+      this.captchaExpiresAt = 0;
+      this.captchaSecondsRemaining.set(0);
       this.secondsRemaining.set(challenge.ttlSeconds);
       this.startTimer(challenge.expiresAt);
       window.setTimeout(() => this.codeInputs.first?.nativeElement.focus(), 0);
     } catch (error) {
       this.errorMessage.set(this.errorText(error, 'No fue posible solicitar el código de verificación.'));
       this.focusAlert();
+      // El servidor pudo haber consumido el reto antes del error.
+      await this.loadCaptcha(false);
     } finally {
       this.busy.set(false);
+      this.updateCaptchaTimer();
     }
   }
 
@@ -225,7 +252,7 @@ export class LoginPageComponent {
     this.busy.set(true);
     try {
       await this.verifyAccessCode.execute(challenge.id, code);
-      await this.router.navigateByUrl('/consulta', { replaceUrl: true });
+      await this.router.navigateByUrl('/panel-registro', { replaceUrl: true });
     } catch (error) {
       this.errorMessage.set(this.errorText(error, 'No fue posible verificar el código.'));
       this.focusAlert();
@@ -262,25 +289,66 @@ export class LoginPageComponent {
     }
   }
 
-  async refreshCaptcha(clearError = true): Promise<void> {
-    if (this.captchaLoading()) return;
+  async refreshCaptcha(): Promise<void> {
+    if (this.busy()) return;
+    await this.loadCaptcha(true);
+  }
+
+  private async loadCaptcha(clearError: boolean): Promise<void> {
+    if (this.destroyed || this.step() !== 'credentials' || this.captchaLoading()) return;
+    this.stopCaptchaTimer();
+    this.captchaExpiresAt = 0;
+    this.captchaSecondsRemaining.set(0);
     this.captchaLoading.set(true);
+    this.captchaId.set('');
+    this.captchaImage.set('');
     this.captchaToken.set(null);
-    // setValue vuelve a ejecutar required/pattern: no limpiar sus errores manualmente.
-    this.credentialsForm.controls.captcha.setValue('');
+    this.captchaError.set('');
+    // Limpiar exclusivamente el CAPTCHA, sin marcar el nuevo reto como inválido.
+    this.credentialsForm.controls.captcha.reset('');
     if (clearError) this.errorMessage.set('');
 
     try {
       const captcha = await this.captchaService.generar();
+      if (this.destroyed || this.step() !== 'credentials') return;
       this.captchaId.set(captcha.id);
       this.captchaImage.set(captcha.imageSrc);
+      this.startCaptchaTimer();
     } catch (error) {
-      this.captchaId.set('');
-      this.captchaImage.set('');
-      this.errorMessage.set(this.errorText(error, 'No fue posible generar el captcha.'));
-      this.focusAlert();
+      if (this.destroyed) return;
+      this.captchaError.set(this.errorText(error, 'No fue posible generar el captcha.'));
     } finally {
-      this.captchaLoading.set(false);
+      if (!this.destroyed) this.captchaLoading.set(false);
+    }
+  }
+
+  formatCaptchaTimer(): string {
+    const seconds = this.captchaSecondsRemaining();
+    return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+
+  private startCaptchaTimer(): void {
+    this.stopCaptchaTimer();
+    this.captchaExpiresAt = Date.now() + this.captchaTtlSeconds * 1000;
+    this.captchaSecondsRemaining.set(this.captchaTtlSeconds);
+    this.captchaTimerId = window.setInterval(() => this.updateCaptchaTimer(), 1000);
+  }
+
+  private updateCaptchaTimer(): void {
+    if (this.destroyed || this.step() !== 'credentials' || !this.captchaExpiresAt || this.captchaLoading()) return;
+    const remaining = Math.max(0, Math.ceil((this.captchaExpiresAt - Date.now()) / 1000));
+    this.captchaSecondsRemaining.set(remaining);
+    if (remaining === 0) {
+      this.stopCaptchaTimer();
+      // No cambiar el ID mientras se valida. El finally reevalúa la vigencia.
+      if (!this.busy()) void this.loadCaptcha(false);
+    }
+  }
+
+  private stopCaptchaTimer(): void {
+    if (this.captchaTimerId !== null) {
+      window.clearInterval(this.captchaTimerId);
+      this.captchaTimerId = null;
     }
   }
 

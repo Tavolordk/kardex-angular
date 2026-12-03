@@ -129,3 +129,15 @@ app-root :is(.usuarios-icon-button,.usuarios-close,.mobile-menu-trigger,.menu-mo
   min-width:2.75rem;
   min-height:2.75rem;
 }
+/* Acciones consistentes en diálogos de captura, independientes del número de botones. */
+app-root :is(.contact-modal__actions,.process-modal__actions,.certification-modal__actions,.dialog footer,.exp-modal-footer,.usuarios-modal-footer,.jornada-actions) {
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;height:auto;min-height:0;box-sizing:border-box;
+}
+app-root :is(.contact-modal__actions,.process-modal__actions,.certification-modal__actions,.dialog footer,.exp-modal-footer,.usuarios-modal-footer,.jornada-actions) > button {
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;height:auto;min-width:112px;width:auto;margin:0;padding:10px 18px;box-sizing:border-box;border-radius:10px;font:600 14px/1.35 var(--font-body);white-space:normal;text-align:center;cursor:pointer;
+}
+app-root :is(.contact-modal__actions,.process-modal__actions,.certification-modal__actions,.dialog footer,.exp-modal-footer,.usuarios-modal-footer,.jornada-actions) > :is(.secondary-action,.secondary,.icon-action,.exp-secondary,.exp-btn-secondary) {
+  background:#fff;color:#435063;border:1px solid #cbd3dd;
+}
+app-root :is(.contact-modal__actions,.process-modal__actions,.certification-modal__actions,.dialog footer,.exp-modal-footer,.usuarios-modal-footer,.jornada-actions) > button:disabled {opacity:.55;cursor:not-allowed;}
+@media(max-width:620px){app-root :is(.contact-modal__actions,.process-modal__actions,.certification-modal__actions,.dialog footer,.exp-modal-footer,.usuarios-modal-footer,.jornada-actions)>button{flex:1 1 140px;}}

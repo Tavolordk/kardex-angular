@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewChild, HostListener, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { GetCurrentSessionUseCase } from '../../../../auth/application/get-current-session.use-case';
@@ -8,53 +8,49 @@ import { SidebarComponent } from '../../../../../shared/layout/sidebar/sidebar.c
 import { SectionHeaderComponent } from '../../../../../shared/ui/section-header/section-header.component';
 import { UsuariosIconsComponent } from './usuarios-icons.component';
 
-export type RolUsuarioKardex = 'Capturista' | 'Supervisor';
-export interface UsuarioKardex {
-  id: number;
-  inicialesFigma?: string;
-  nombre: string;
-  primerApellido: string;
-  segundoApellido: string;
-  numeroEmpleado: string;
-  correo: string;
-  celular: string;
-  rol: RolUsuarioKardex;
-  perfil: 'Kárdex';
-  activo: boolean;
-}
+import { UsuariosApiService, UsuarioListado } from '../../../infrastructure/usuarios-api.service';
 
-// Registros de referencia del diseño Figma. No representan respuestas de un servicio.
-const USUARIOS_EJEMPLO: readonly UsuarioKardex[] = [
-  { id: 1, inicialesFigma: 'WP', nombre: 'Wendy Paola', primerApellido: 'Soriano', segundoApellido: 'Cruz', numeroEmpleado: '001247', correo: 'wendy.soriano@sspc.gob.mx', celular: '5551907371', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 2, nombre: 'Cristopher', primerApellido: 'Abundiz', segundoApellido: 'Rodríguez', numeroEmpleado: '001248', correo: 'cristopher.abundiz@sspc.gob.mx', celular: '5511867853', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 3, nombre: 'María Fernanda', primerApellido: 'López', segundoApellido: 'García', numeroEmpleado: '001249', correo: 'maria.lopez@sspc.gob.mx', celular: '5552104386', rol: 'Capturista', perfil: 'Kárdex', activo: true },
-  { id: 4, nombre: 'José Luis', primerApellido: 'Hernández', segundoApellido: 'Pérez', numeroEmpleado: '001250', correo: 'jose.hernandez@sspc.gob.mx', celular: '5557281094', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 5, nombre: 'Ana Sofía', primerApellido: 'Martínez', segundoApellido: 'Ruiz', numeroEmpleado: '001251', correo: 'ana.martinez@sspc.gob.mx', celular: '5524608791', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 6, nombre: 'Ricardo', primerApellido: 'Sánchez', segundoApellido: 'Torres', numeroEmpleado: '001252', correo: 'ricardo.sanchez@sspc.gob.mx', celular: '5543159026', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 7, nombre: 'Daniela', primerApellido: 'Ramírez', segundoApellido: 'Flores', numeroEmpleado: '001253', correo: 'daniela.ramirez@sspc.gob.mx', celular: '5530981742', rol: 'Capturista', perfil: 'Kárdex', activo: true },
-  { id: 8, nombre: 'Miguel Ángel', primerApellido: 'González', segundoApellido: 'Díaz', numeroEmpleado: '001254', correo: 'miguel.gonzalez@sspc.gob.mx', celular: '5567093284', rol: 'Supervisor', perfil: 'Kárdex', activo: true },
-  { id: 9, nombre: 'Laura Patricia', primerApellido: 'Mendoza', segundoApellido: 'Reyes', numeroEmpleado: '001255', correo: 'laura.mendoza@sspc.gob.mx', celular: '5581476053', rol: 'Supervisor', perfil: 'Kárdex', activo: true }
+interface OpcionUsuario { id: number; descripcion: string; }
+
+const ROLES_ASIGNABLES: readonly OpcionUsuario[] = [
+  { id: 1, descripcion: 'ADMIN' },
 ];
 
-const DEMO_STORAGE_KEY = 'kardex.demo.gestion-usuarios.figma.v1';
-function obtenerUsuariosDemostracion(): UsuarioKardex[] {
-  if (typeof sessionStorage !== 'undefined') {
-    try {
-      const stored = sessionStorage.getItem(DEMO_STORAGE_KEY);
-      if (stored) {
-        const parsed: unknown = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((item): item is UsuarioKardex =>
-            !!item && typeof item === 'object' && typeof item.id === 'number' && typeof item.nombre === 'string' &&
-            typeof item.correo === 'string' && (item.rol === 'Capturista' || item.rol === 'Supervisor'));
-        }
-      }
-    } catch { /* Sin almacenamiento de sesión: usar referencia de Figma. */ }
-  }
-  return USUARIOS_EJEMPLO.map(user => ({ ...user }));
-}
+const ENTIDADES: readonly OpcionUsuario[] = [
+  { id: 1, descripcion: 'AGUASCALIENTES' },
+  { id: 2, descripcion: 'BAJA CALIFORNIA' },
+  { id: 3, descripcion: 'BAJA CALIFORNIA SUR' },
+  { id: 4, descripcion: 'CAMPECHE' },
+  { id: 5, descripcion: 'COAHUILA DE ZARAGOZA' },
+  { id: 6, descripcion: 'COLIMA' },
+  { id: 7, descripcion: 'CHIAPAS' },
+  { id: 8, descripcion: 'CHIHUAHUA' },
+  { id: 9, descripcion: 'CIUDAD DE MÉXICO' },
+  { id: 10, descripcion: 'DURANGO' },
+  { id: 11, descripcion: 'GUANAJUATO' },
+  { id: 12, descripcion: 'GUERRERO' },
+  { id: 13, descripcion: 'HIDALGO' },
+  { id: 14, descripcion: 'JALISCO' },
+  { id: 15, descripcion: 'MÉXICO' },
+  { id: 16, descripcion: 'MICHOACÁN DE OCAMPO' },
+  { id: 17, descripcion: 'MORELOS' },
+  { id: 18, descripcion: 'NAYARIT' },
+  { id: 19, descripcion: 'NUEVO LEÓN' },
+  { id: 20, descripcion: 'OAXACA' },
+  { id: 21, descripcion: 'PUEBLA' },
+  { id: 22, descripcion: 'QUERÉTARO' },
+  { id: 23, descripcion: 'QUINTANA ROO' },
+  { id: 24, descripcion: 'SAN LUIS POTOSÍ' },
+  { id: 25, descripcion: 'SINALOA' },
+  { id: 26, descripcion: 'SONORA' },
+  { id: 27, descripcion: 'TABASCO' },
+  { id: 28, descripcion: 'TAMAULIPAS' },
+  { id: 29, descripcion: 'TLAXCALA' },
+  { id: 30, descripcion: 'VERACRUZ DE IGNACIO DE LA LLAVE' },
+  { id: 31, descripcion: 'YUCATÁN' },
+  { id: 32, descripcion: 'ZACATECAS' },
+];
 
-/** Diseño Figma: 1218:792, 1218:1038 y 1218:1347. Sin endpoints de usuarios proporcionados. */
 @Component({
   selector: 'app-usuarios-page',
   standalone: true,
@@ -68,76 +64,102 @@ export class UsuariosPageComponent {
   private readonly signOut = inject(SignOutUseCase);
   private readonly fb = inject(FormBuilder).nonNullable;
 
+  private readonly api = inject(UsuariosApiService);
   readonly session = inject(GetCurrentSessionUseCase).execute();
   readonly sidebarOpen = signal(typeof window !== 'undefined' && window.innerWidth > 900);
-  readonly usuarios = signal<UsuarioKardex[]>(obtenerUsuariosDemostracion());
+  readonly usuarios = signal<UsuarioListado[]>([]);
   readonly busqueda = signal('');
-  readonly filtroPerfil = signal<'Kárdex' | 'Todos'>('Kárdex');
-  readonly filtroRol = signal<'Todos' | RolUsuarioKardex>('Todos');
+  readonly filtroRol = signal('Todos');
   readonly modal = signal<'formulario' | 'eliminar' | null>(null);
-  readonly editando = signal<UsuarioKardex | null>(null);
-  readonly porEliminar = signal<UsuarioKardex | null>(null);
+  readonly editando = signal<UsuarioListado | null>(null);
+  readonly porEliminar = signal<UsuarioListado | null>(null);
   readonly enviado = signal(false);
   readonly errorFormulario = signal('');
   readonly aviso = signal('');
 
+  readonly rolesAsignables = ROLES_ASIGNABLES;
+  readonly entidades = ENTIDADES;
   readonly formulario = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(100)]],
     primerApellido: ['', [Validators.required, Validators.maxLength(100)]],
     segundoApellido: ['', [Validators.maxLength(100)]],
     numeroEmpleado: ['', [Validators.maxLength(30)]],
-    correo: ['', [Validators.email, Validators.maxLength(254)]],
+    correo: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     celular: ['', [Validators.pattern(/^\d{10}$/)]],
-    rol: ['', [Validators.required]]
+    rol: ['', [Validators.required, Validators.pattern(/^[1-9]\d*$/), Validators.max(2147483647)]],
+    entidad: ['', [Validators.pattern(/^[1-9]\d*$/), Validators.max(2147483647)]]
   });
 
-  readonly activos = computed(() => this.usuarios().filter(u => u.activo).length);
-  readonly capturistas = computed(() => this.usuarios().filter(u => u.activo && u.rol === 'Capturista').length);
-  readonly supervisores = computed(() => this.usuarios().filter(u => u.activo && u.rol === 'Supervisor').length);
+  readonly pagina = signal(1);
+  readonly totalPaginas = signal(0);
+  readonly total = signal(0);
+  readonly cargando = signal(false);
+  readonly guardando = signal(false);
+  readonly errorLista = signal('');
+  readonly roles = computed(() => [...new Set(this.usuarios().map(u => u.rolUsuario).filter((r): r is string => !!r))]);
+  readonly capturistas = computed(() => this.usuarios().filter(u => this.normalizar(u.rolUsuario ?? '') === 'capturista').length);
+  readonly supervisores = computed(() => this.usuarios().filter(u => this.normalizar(u.rolUsuario ?? '') === 'supervisor').length);
   readonly filtrados = computed(() => {
     const texto = this.normalizar(this.busqueda().trim());
     return this.usuarios().filter(u => {
-      if (this.filtroPerfil() !== 'Todos' && u.perfil !== this.filtroPerfil()) return false;
-      if (this.filtroRol() !== 'Todos' && u.rol !== this.filtroRol()) return false;
+      if (this.filtroRol() !== 'Todos' && u.rolUsuario !== this.filtroRol()) return false;
       return !texto || this.normalizar([
-        u.nombre, u.primerApellido, u.segundoApellido, u.numeroEmpleado, u.correo, u.celular, u.rol
+        u.nombre, u.primerApellido, u.segundoApellido, u.numeroEmpleado, u.correoElectronico, u.celular, u.rolUsuario
       ].join(' ')).includes(texto);
     });
   });
 
-  getNombreCompleto(usuario: UsuarioKardex): string {
+  getNombreCompleto(usuario: UsuarioListado): string {
     return [usuario.nombre, usuario.primerApellido, usuario.segundoApellido].filter(Boolean).join(' ');
   }
 
-  getIniciales(usuario: UsuarioKardex): string {
-    return usuario.inicialesFigma || ((usuario.nombre.trim()[0] ?? '') + (usuario.primerApellido.trim()[0] ?? '')).toLocaleUpperCase('es-MX');
+  getIniciales(usuario: UsuarioListado): string {
+    return (((usuario.nombre ?? '').trim()[0] ?? '') + ((usuario.primerApellido ?? '').trim()[0] ?? '')).toLocaleUpperCase('es-MX');
   }
 
   cambiarBusqueda(event: Event): void { this.busqueda.set((event.target as HTMLInputElement).value); }
-  cambiarPerfil(event: Event): void { this.filtroPerfil.set((event.target as HTMLSelectElement).value as 'Kárdex' | 'Todos'); }
-  cambiarRol(event: Event): void { this.filtroRol.set((event.target as HTMLSelectElement).value as 'Todos' | RolUsuarioKardex); }
+  cambiarRol(event: Event): void { this.filtroRol.set((event.target as HTMLSelectElement).value); }
 
   abrirRegistro(): void {
     this.editando.set(null);
-    this.formulario.reset({ nombre: '', primerApellido: '', segundoApellido: '', numeroEmpleado: '', correo: '', celular: '', rol: '' });
+    this.formulario.reset();
     this.prepararFormulario();
     this.modal.set('formulario');
   }
 
-  abrirEdicion(usuario: UsuarioKardex): void {
+  abrirEdicion(usuario: UsuarioListado): void {
     this.editando.set(usuario);
-    this.formulario.reset({ nombre: usuario.nombre, primerApellido: usuario.primerApellido, segundoApellido: usuario.segundoApellido,
-      numeroEmpleado: usuario.numeroEmpleado, correo: usuario.correo, celular: usuario.celular, rol: usuario.rol });
+    this.formulario.reset({
+      nombre: usuario.nombre ?? '', primerApellido: usuario.primerApellido ?? '',
+      segundoApellido: usuario.segundoApellido ?? '', numeroEmpleado: usuario.numeroEmpleado ?? '',
+      correo: usuario.correoElectronico ?? '', celular: usuario.celular ?? '',
+      rol: this.idCatalogo(usuario.rolUsuario, ROLES_ASIGNABLES), entidad: this.idCatalogo(usuario.entidad, ENTIDADES)
+    });
     this.prepararFormulario();
     this.modal.set('formulario');
   }
 
-  abrirEliminacion(usuario: UsuarioKardex): void {
+  abrirEliminacion(usuario: UsuarioListado): void {
+    this.errorFormulario.set('');
     this.porEliminar.set(usuario);
     this.modal.set('eliminar');
   }
 
+  private dialogoActivo?: HTMLDialogElement;
+
+  @ViewChild('dialogoBaja')
+  set dialogoBaja(ref: ElementRef<HTMLDialogElement> | undefined) {
+    this.dialogoActivo = ref?.nativeElement;
+    if (this.dialogoActivo && !this.dialogoActivo.open) this.dialogoActivo.showModal();
+  }
+
+  cerrarDesdeFondo(event: MouseEvent): void {
+    if (event.target === this.dialogoActivo) this.cerrarModal();
+  }
+
   cerrarModal(): void {
+    if (this.guardando()) return;
+    this.dialogoActivo?.close();
     this.modal.set(null);
     this.porEliminar.set(null);
     this.editando.set(null);
@@ -147,43 +169,80 @@ export class UsuariosPageComponent {
   @HostListener('document:keydown.escape')
   cerrarConEscape(): void { if (this.modal()) this.cerrarModal(); }
 
-  registrarUsuario(): void {
-    this.enviado.set(true);
-    this.errorFormulario.set('');
-    if (this.formulario.invalid) {
-      this.formulario.markAllAsTouched();
-      this.errorFormulario.set('Revisa los campos obligatorios y el formato del correo o celular.');
-      return;
-    }
-    const entrada = this.formulario.getRawValue();
-    const actual = this.editando();
-    const numeroEmpleado = entrada.numeroEmpleado.trim();
-    const correo = entrada.correo.trim().toLocaleLowerCase('es-MX');
-    const repetido = this.usuarios().find(u => u.id !== actual?.id &&
-      (numeroEmpleado && u.numeroEmpleado === numeroEmpleado || correo && u.correo.toLocaleLowerCase('es-MX') === correo));
-    if (repetido) {
-      this.errorFormulario.set('Ya existe un usuario con ese número de empleado o correo electrónico.');
-      return;
-    }
-    const user: UsuarioKardex = {
-      id: actual?.id ?? Math.max(0, ...this.usuarios().map(u => u.id)) + 1,
-      inicialesFigma: actual?.nombre === entrada.nombre.trim() && actual?.primerApellido === entrada.primerApellido.trim() ? actual.inicialesFigma : undefined,
-      nombre: entrada.nombre.trim(), primerApellido: entrada.primerApellido.trim(),
-      segundoApellido: entrada.segundoApellido.trim(), numeroEmpleado,
-      correo, celular: entrada.celular.trim(), rol: entrada.rol as RolUsuarioKardex,
-      perfil: 'Kárdex', activo: actual?.activo ?? true
-    };
-    this.actualizarUsuarios(actual ? this.usuarios().map(u => u.id === actual.id ? user : u) : [...this.usuarios(), user]);
-    this.cerrarModal();
-    this.aviso.set(actual ? 'Usuario actualizado en esta demostración.' : 'Usuario agregado en esta demostración.');
+  ngOnInit(): void { void this.cargar(1); }
+
+  async cargar(pagina: number): Promise<void> {
+    if (this.cargando()) return;
+    this.cargando.set(true);
+    this.errorLista.set('');
+    try {
+      let datos = await this.api.listar(pagina, 20);
+      if (pagina > Math.max(1, datos.totalPaginas)) {
+        pagina = Math.max(1, datos.totalPaginas);
+        datos = await this.api.listar(pagina, 20);
+      }
+      this.pagina.set(datos.numPagina || pagina);
+      this.usuarios.set(datos.usuarios ?? []);
+      this.total.set(datos.totalUsuarios);
+      this.totalPaginas.set(datos.totalPaginas);
+    } catch (error) {
+      this.errorLista.set(error instanceof Error ? error.message : 'No se pudo consultar el directorio.');
+    } finally { this.cargando.set(false); }
   }
 
-  eliminarUsuario(): void {
-    const user = this.porEliminar();
-    if (!user) return;
-    this.actualizarUsuarios(this.usuarios().filter(u => u.id !== user.id));
+  async registrarUsuario(): Promise<void> {
+    if (this.guardando()) return;
+    this.enviado.set(true);
+    const f = this.formulario.getRawValue();
+    const actual = this.editando();
+    if (this.formulario.invalid || !f.nombre.trim() || !f.primerApellido.trim() || !ROLES_ASIGNABLES.some(r => String(r.id) === f.rol)
+      || (f.entidad !== '' && !ENTIDADES.some(e => String(e.id) === f.entidad))) {
+      this.formulario.markAllAsTouched();
+      this.errorFormulario.set('Revisa el nombre, los apellidos, el contacto y las selecciones de rol y entidad.');
+      return;
+    }
+    await this.ejecutarCambio(async () => {
+      await this.api.guardar({
+        idUsuario: actual?.idUsuario ?? null,
+        nombre: f.nombre.trim(), primerApellido: f.primerApellido.trim(),
+        segundoApellido: f.segundoApellido.trim() || null, numeroEmpleado: f.numeroEmpleado.trim() || null,
+        correoElectronico: f.correo.trim() || null, celular: f.celular.trim() || null,
+        rolUsuario: Number(f.rol), entidad: f.entidad ? Number(f.entidad) : null
+      });
+    }, actual ? 'Usuario actualizado.' : 'Usuario registrado.');
+  }
+
+  async eliminarUsuario(): Promise<void> {
+    const usuario = this.porEliminar();
+    if (!usuario || this.guardando()) return;
+    await this.ejecutarCambio(async () => {
+      const resultado = await this.api.revocar(usuario.idUsuario);
+      if (!resultado.bajaRealizada && resultado.activo !== false) {
+        throw new Error('El servidor no confirmó la baja del usuario.');
+      }
+    }, 'Acceso revocado.');
+  }
+
+  private async ejecutarCambio(operacion: () => Promise<void>, mensaje: string): Promise<void> {
+    this.guardando.set(true);
+    this.errorFormulario.set('');
+    try {
+      await operacion();
+    } catch (error) {
+      this.errorFormulario.set(error instanceof Error ? error.message : 'No se pudo completar la operación.');
+      return;
+    } finally { this.guardando.set(false); }
     this.cerrarModal();
-    this.aviso.set('Usuario eliminado de esta demostración.');
+    this.aviso.set(mensaje);
+    await this.cargar(this.pagina());
+  }
+
+  private idCatalogo(valor: string | null, opciones: readonly OpcionUsuario[]): string {
+    const texto = this.normalizar(String(valor ?? '').trim());
+    if (!texto) return '';
+    const opcion = opciones.find(o => this.normalizar(o.descripcion) === texto ||
+      (/^\d+$/.test(texto) && o.id === Number(texto)));
+    return opcion ? String(opcion.id) : 'desconocido';
   }
 
   toggleSidebar(): void { this.sidebarOpen.update(value => !value); }
@@ -202,13 +261,6 @@ export class UsuariosPageComponent {
     this.formulario.markAsPristine();
     this.formulario.markAsUntouched();
     this.aviso.set('');
-  }
-
-  private actualizarUsuarios(usuarios: UsuarioKardex[]): void {
-    this.usuarios.set(usuarios);
-    if (typeof sessionStorage !== 'undefined') {
-      try { sessionStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(usuarios)); } catch { /* El demo sigue disponible en memoria. */ }
-    }
   }
 
   private normalizar(value: string): string {

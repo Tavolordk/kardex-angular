@@ -1,3 +1,4 @@
+import { draftStorage } from './draft-workspace';
 import type { CatalogoEndpoint } from '../../catalogos/domain/models/catalogo.model';
 export type Row = Record<string, string>;
 export type Resolve = (
@@ -10,7 +11,7 @@ export interface KardexFinal {
   secciones: Record<string, unknown>;
 }
 export function readValue<T>(storage: Storage, key: string, fallback: T): T {
-  const raw = storage.getItem(key);
+  const raw = draftStorage(storage).getItem(key);
   return raw === null ? fallback : (JSON.parse(raw) as T);
 }
 export function numericId(value: unknown, label: string): number | null {

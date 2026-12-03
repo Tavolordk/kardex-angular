@@ -1,7 +1,8 @@
-import { rutaArchivoServidor } from './kardex-ruta-archivo';
-import { referenciaLocal } from '../../catalogos/domain/models/catalogos-locales';
+import { entornoLocal, rutaDocumentoKardex } from './kardex-ruta-archivo';
+import { catalogoLocal, referenciaLocal } from '../../catalogos/domain/models/catalogos-locales';
 import { numericId, readValue, ref, yes } from './kardex-final-values';
 import type { Row, Resolve } from './kardex-final-values';
+import type { CatalogoEndpoint } from '../../catalogos/domain/models/catalogo.model';
 interface Entry {
   values: Row;
   documentNames?: string[];
@@ -12,7 +13,8 @@ interface State {
 }
 export async function moduleSections(user: string, id: Resolve, idJerarquia: (valor: string) => Promise<number | null>,
   snapshot?: <T>(key: string, fallback: T) => T,
-  resolverLocal: typeof referenciaLocal = referenciaLocal, archivosPendientes: string[] = []) {
+  resolverLocal: typeof referenciaLocal = referenciaLocal, _archivosPendientes: string[] = [],
+  esSinDatos: (endpoint: CatalogoEndpoint, valor: string) => Promise<boolean> = async (_endpoint, valor) => /^SIN DATOS$/i.test(valor.trim()), _avisos: string[] = []) {
   const out: Record<string, unknown> = {};
   const idLocal = (clave: string, valor: string | undefined, requerido = false) => resolverLocal(clave,valor,requerido)?.id ?? null;
   function state(key: string) {
@@ -32,17 +34,14 @@ export async function moduleSections(user: string, id: Resolve, idJerarquia: (va
       );
     const nombreOriginal = v['nombreDocumento'] || nombres[0];
     if (!nombreOriginal && !v['rutaDocumento']) return null;
-    if (
-      !nombreOriginal ||
-      !v['rutaDocumento']?.trim() ||
-      /^(data:|file:|blob:)/i.test(v['rutaDocumento'])
-    )
+    const ruta = rutaDocumentoKardex(v['rutaDocumento']);
+    if (!nombreOriginal || !ruta)
       throw new Error(
-        modulo + ': Falta el nombre original o la ruta del documento en el servidor.',
+        modulo + ': Documento pendiente de carga al servidor. Seleccione el archivo y espere la confirmación de la API de documentos.',
       );
     return {
       nombreOriginal,
-      ruta: v['rutaDocumento'].trim(),
+      ruta,
       tamanoBytes: v['tamanoDocumento']
         ? Number(v['tamanoDocumento'])
         : undefined,
@@ -84,11 +83,9 @@ export async function moduleSections(user: string, id: Resolve, idJerarquia: (va
                 documentos: cedulas.flatMap((entry) => {
                   const c = entry.values;
                   const nombre = c['nombreDocumento'] || entry.documentNames?.[0];
-                  const ruta = rutaArchivoServidor(c['rutaDocumento']);
-                  if (!nombre || !ruta) {
-                    archivosPendientes.push('Documento de acreditación académica' + (nombre ? ': ' + nombre : ' (sin ruta de servidor)'));
-                    return [];
-                  }
+                  const ruta = rutaDocumentoKardex(c['rutaDocumento']);
+                  if (!nombre && !c['rutaDocumento']) return [];
+                  if (!nombre || !ruta) throw new Error('Formación académica: Documento probatorio pendiente de carga al servidor.');
                   return [{ idNivelAcademico: idLocal('nivelAcademico', c['nivel'], true),
                     institucionId: idLocal('institucionAcademica', c['institucion'], true),
                     fechaOtorgamiento: c['otorgamiento'], archivo: { nombre, ruta } }];
@@ -109,18 +106,19 @@ export async function moduleSections(user: string, id: Resolve, idJerarquia: (va
     const training = (key: string, tipo: string) =>
       (pro[key] ?? [])
         .filter(({ values: r }) => r['formacion'] === 'si')
-        .map(({ values: r }, i) => ({
+        .map((entry, i) => {
+          const r = entry.values;
+          const archivo = documento(entry, key === 'inicial' ? 'Profesionalización formación inicial' : 'Profesionalización formación continua');
+          if (key === 'inicial' && r['egreso'] && !archivo) throw new Error('Profesionalización formación inicial: Falta el documento probatorio de egreso.');
+          return {
           orden: i + 1,
           [tipo]: idLocal(key === 'inicial' ? 'formacionInicial' : 'formacionContinua', r['tipo'], true),
           horasFormacion: Number(r['horas']),
           idAcademiaInstanciaProfesionalizacion: idLocal('academia', r['instancia'], true),
           fechaIngreso: r['ingreso'],
           fechaEgreso: r['egreso'],
-          documentos:
-            r['nombreDocumento'] || r['rutaDocumento']
-              ? [{ orden: 1, ...documento({ values: r }, key==='inicial'?'Profesionalización formación inicial':'Profesionalización formación continua') }]
-              : [],
-        }));
+          documentos: archivo ? [{ orden: 1, ...archivo }] : [],
+        }; });
     const inicial = training('inicial', 'idTipoFormacionInicial'),
       continua = training('continua', 'idTipoFormacionContinua');
     const procesos = await Promise.all((pro['promocion'] ?? [])
@@ -219,8 +217,28 @@ export async function moduleSections(user: string, id: Resolve, idJerarquia: (va
     );
   const disc = state('regimen-disciplinario').records,
     casos = disc['identificacion'] ?? [];
+  const normalizarFolio = (valor: string | undefined) => (valor ?? '').trim().toUpperCase();
   const asociado = (r: Row, folio: string) =>
-    r['folioProceso'] === folio || (!r['folioProceso'] && casos.length === 1);
+    !!normalizarFolio(folio) && (normalizarFolio(r['folioProceso']) === normalizarFolio(folio) || (!normalizarFolio(r['folioProceso']) && casos.length === 1));
+  // Equivalencias exactas de los catálogos activos del dump 02/12/2026.
+  const provisional = async (endpoint: CatalogoEndpoint, valor: string | undefined) => {
+    const v = (valor ?? '').trim();
+    if (!v) return false;
+    const local = catalogoLocal(endpoint).find(x => String(x.id) === v || x.descripcion.trim().toUpperCase() === v.toUpperCase());
+    if (local && /^SIN DATOS(?: - QA)?$/i.test(local.descripcion)) return true;
+    return esSinDatos(endpoint, v);
+  };
+  const idDisc = async (endpoint: CatalogoEndpoint, valor: string | undefined, _required = false) => {
+    const v = (valor ?? '').trim();
+    if (entornoLocal()) {
+      const opciones = catalogoLocal(endpoint);
+      const hit = opciones.find(x => String(x.id) === v || x.descripcion.trim().toUpperCase() === v.toUpperCase());
+      if (hit && /^SIN DATOS(?: - QA)?$/i.test(hit.descripcion)) return hit.id;
+    }
+    return id(endpoint, v);
+  };
+  const opcionReal = async (endpoint: CatalogoEndpoint, valor: string | undefined) =>
+    !!valor?.trim() && !(await provisional(endpoint, valor));
   for (const e of [...(disc['medidas'] ?? []), ...(disc['resolucion'] ?? [])]) {
     if (casos.filter((c) => asociado(e.values, c.values['folio'])).length !== 1)
       throw new Error(
@@ -244,100 +262,99 @@ export async function moduleSections(user: string, id: Resolve, idJerarquia: (va
           );
         const m = medidas[0]?.values,
           s = resoluciones[0]?.values;
-        if (
-          m?.['tipoProteccion'] ||
-          m?.['riesgos'] ||
-          m?.['institucionales'] ||
-          s?.['faltasPrevias'] ||
-          Number(s?.['numeroPrevios']) > 0
-        )
-          throw new Error(
-            'Régimen disciplinario: se necesita la estructura de órdenes de protección, riesgos, medidas institucionales o antecedentes para guardar este procedimiento.',
-          );
+        const tieneOrden = yes(m?.['cuentaProteccion']) === true;
+        const tipoOrden = tieneOrden ? await idDisc('tipo-orden-proteccion', m?.['tipoProteccion'], true) : null;
+        const inicioOrden = m?.['inicioProteccion'] || null;
+        const finOrden = m?.['finProteccion'] || null;
+        const riesgo = await opcionReal('riesgo-integridad', m?.['riesgos']) ? await idDisc('riesgo-integridad', m?.['riesgos']) : null;
+        const institucional = await opcionReal('medida-institucional', m?.['institucionales']) ? await idDisc('medida-institucional', m?.['institucionales']) : null;
+        const faltaPrevia = await opcionReal('falta-disciplinaria', s?.['faltasPrevias']) ? await idDisc('falta-disciplinaria', s?.['faltasPrevias']) : null;
+        const numeroPrevios = Number(s?.['numeroPrevios'] || 0);
         return {
           idProcedimientoDisciplinario: null,
           identificacionDatosGenerales: {
             numeroFolioCarpetaProceso: r['folio'],
-            idNaturalezaProcedimiento: await id(
+            idNaturalezaProcedimiento: await idDisc(
               'naturaleza-procedi',
               r['naturaleza'],
             ),
-            idTipoProcedimientoDisciplinario: await id(
+            idTipoProcedimientoDisciplinario: await idDisc(
               'tipo-procedimiento-disciplinario',
-              r['tipoProcedimiento'],
+              r['tipoProcedimiento'], true,
             ),
-            idAutoridadCompetente: await id(
+            idAutoridadCompetente: await idDisc(
               'autoridad-competente',
-              r['autoridad'],
+              r['autoridad'], true,
             ),
             fechaInicioProcedimiento: r['fechaInicio'],
-            idFaltaDisciplinaria: await id('falta-disciplinaria', r['falta']),
-            idDelito: await id('delito', r['delito']),
+            idFaltaDisciplinaria: await idDisc('falta-disciplinaria', r['falta'], true),
+            idDelito: await idDisc('delito', r['delito']),
             cuentaConProcedimientoDisciplinarioVigente: yes(r['cuentaProceso']),
           },
           medidasPreventivasProteccion: m
             ? {
                 cuentaConMedidasCautelares: yes(m['cuentaCautelares']),
                 cuentaConMedidasOrdenesProteccion: yes(m['cuentaProteccion']),
-                medidasCautelares: m['tipoCautelares']
+                medidasCautelares: yes(m['cuentaCautelares']) === true
                   ? [
                       {
                         fechaInicio: m['inicioCautelar'] || null,
                         fechaTermino: m['finCautelar'] || null,
                         idMedidaCautelar: null,
-                        idTipoMedidaCautelar: await id(
+                        idTipoMedidaCautelar: await idDisc(
                           'tipo-medida-cautelar',
-                          m['tipoCautelares'],
+                          m['tipoCautelares'], true,
                         ),
                       },
                     ]
                   : [],
-                ordenesProteccion: null,
-                riesgosIntegridad: null,
-                medidasInstitucionales: null,
+                ordenesProteccion: tieneOrden ? [{ idOrdenProteccion: null, idTipoOrdenProteccion: tipoOrden, fechaInicio: inicioOrden, fechaTermino: finOrden }] : [],
+                riesgosIntegridad: riesgo === null ? [] : [{ idProcedimientoRiesgo: null, idRiesgoIntegridad: riesgo }],
+                medidasInstitucionales: institucional === null ? [] : [{ idRegistroMedidaInstitucional: null, idMedidaInstitucional: institucional, fechaInicio: m['inicioInstitucional'] || null, fechaTermino: m['finInstitucional'] || null }],
               }
             : undefined,
           resolucionEstatusSanciones: s
             ? {
-                idEstatusProcedimientoDisciplinario: await id(
+                idEstatusProcedimientoDisciplinario: await idDisc(
                   'estatus-procedimiento',
-                  s['estatus'],
+                  s['estatus'], true,
                 ),
                 fechaConclusionProcedimiento: s['fechaConclusion'],
-                idResolucionProcedimientoDisciplinario: await id(
+                idResolucionProcedimientoDisciplinario: await idDisc(
                   'resolucion-procedimiento',
-                  s['resolucion'],
+                  s['resolucion'], true,
                 ),
-                idEstatusProcedimientoPenal: await id(
+                idEstatusProcedimientoPenal: await idDisc(
                   'estatus-proceso-penal',
                   s['estatusPenal'],
                 ),
                 fechaResolucionProcedimientoPenal: s['fechaResolucion'] || null,
                 cuentaConMedidasCorrectivas: yes(s['correctivas']),
                 cuentaConSanciones: yes(s['sanciones']),
-                antecedentesHistorialPrevio: null,
-                medidasCorrectivas: s['tipoCorrectivas']
+                antecedentesHistorialPrevio: { numeroProcesosPrevios: numeroPrevios,
+                  faltasDisciplinariasProcesosPrevios: faltaPrevia === null ? [] : [{ idProcedimientoFaltaPrevia: null, idFaltaDisciplinaria: faltaPrevia }] },
+                medidasCorrectivas: yes(s['correctivas']) === true
                   ? [
                       {
                         fechaInicio: s['inicioCorrectiva'] || null,
                         fechaTermino: s['finCorrectiva'] || null,
                         idMedidaCorrectiva: null,
-                        idTipoMedidaCorrectiva: await id(
+                        idTipoMedidaCorrectiva: await idDisc(
                           'tipo-medida-correctiva',
-                          s['tipoCorrectivas'],
+                          s['tipoCorrectivas'], true,
                         ),
                       },
                     ]
                   : [],
-                sanciones: s['tipoSancion']
+                sanciones: yes(s['sanciones']) === true
                   ? [
                       {
                         fechaInicio: s['inicioSancion'] || null,
                         fechaTermino: s['finSancion'] || null,
                         idSancion: null,
-                        idTipoSancion: await id(
+                        idTipoSancion: await idDisc(
                           'tipo-sancion',
-                          s['tipoSancion'],
+                          s['tipoSancion'], true,
                         ),
                       },
                     ]

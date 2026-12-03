@@ -1,3 +1,4 @@
+import { draftStorage } from '../../../infrastructure/draft-workspace';
 import { catalogoLocal } from '../../../../catalogos/domain/models/catalogos-locales';
 import { ConfirmationService } from '../../../../../shared/ui/confirmation-dialog/confirmation.service';
 import { claveOpcion, opcionSeleccionada, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
@@ -21,6 +22,8 @@ interface Arma { tipo: string; licencia: string; fecha: string; vigencia: string
  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CondicionesLaboralesComponent {
+  readonly editMode = inject(ActivatedRoute).snapshot.data['edicion'] === true;
+  readonly readOnly = inject(ActivatedRoute).snapshot.data['consulta'] === true && !this.editMode;
   private readonly confirmation = inject(ConfirmationService);
   readonly captura = inject(CatalogosCapturaService);
  private readonly catalogos = inject(CatalogosService);
@@ -133,15 +136,16 @@ export class CondicionesLaboralesComponent {
  readonly savedAt = signal(this.restore<string>('savedAt', ''));
  readonly editing = signal<number | null>(null);
  private restore<T>(key: string, fallback: T): T {
-   try { return JSON.parse(localStorage.getItem('kardex.demo.laboral.' + key) || 'null') ?? fallback; }
+   try { return JSON.parse(draftStorage(localStorage).getItem('kardex.demo.laboral.' + key) || 'null') ?? fallback; }
    catch { return fallback; }
  }
  /** Incluye campos ngModel editados aunque el usuario no haya pulsado un guardar local. */
  captureDraft(): void { this.persist(); }
  private persist(): void {
+   if (this.readOnly) return;
    try {
      const data: Record<string, unknown> = {adscripciones: this.adscripciones(), armas: this.armas(), jornadas: this.jornadas(), fechaVigenciaJornadaAnterior: this.fechaVigenciaJornadaAnterior, primaVacacional: this.primaVacacional, apoyosFamiliares: this.apoyosFamiliares, tipoApoyoFamiliares: this.tipoApoyoFamiliares, becaPersonal: this.becaPersonal, tipoBecaPersonal: this.tipoBecaPersonal, becaHijos: this.becaHijos, tipoBecaHijos: this.tipoBecaHijos, guarderia: this.guarderia, valesDespensa: this.valesDespensa, otrasPrestaciones: this.otrasPrestaciones, seguroVida: this.seguroVida, polizaSeguroVida: this.polizaSeguroVida, riesgosTrabajo: this.riesgosTrabajo, fondoRetiro: this.fondoRetiro, reingresos: this.reingresos(), ingreso: this.ingreso, ingresoRegistrado: this.ingresoRegistrado(), regimen: this.regimen, situacion: this.situacion, fechaCargo: this.fechaCargo, fechaFinCargo: this.fechaFinCargo, sueldo: this.sueldo, vacaciones: this.vacaciones, numeroNomina: this.numeroNomina, institucionSocial: this.institucionSocial, institucionVivienda: this.institucionVivienda, mecanismoFinanciamiento: this.mecanismoFinanciamiento, tipoVivienda: this.tipoVivienda, numeroSeguridadSocial: this.numeroSeguridadSocial, tipoPrestacion: this.tipoPrestacion, savedAt: this.savedAt()};
-     for (const [key,value] of Object.entries(data)) localStorage.setItem('kardex.demo.laboral.' + key, JSON.stringify(value));
+     for (const [key,value] of Object.entries(data)) draftStorage(localStorage).setItem('kardex.demo.laboral.' + key, JSON.stringify(value));
    } catch { /* Quota or storage unavailable */ }
  }
  editAdscripcion(index: number): void {
@@ -196,7 +200,7 @@ export class CondicionesLaboralesComponent {
  regimen = ''; situacion = ''; fechaCargo = ''; fechaFinCargo = ''; jornada = ''; entrada = ''; salida = ''; descanso = ''; ingreso = ''; reingreso = '';
  sueldo = ''; vacaciones = ''; numeroNomina = ''; institucionSocial = ''; numeroSeguridadSocial = ''; tipoPrestacion = '';
  institucionVivienda = ''; mecanismoFinanciamiento = ''; tipoVivienda = '';
- constructor() { const grupo = inject(ActivatedRoute).snapshot.queryParamMap.get('grupo'); const tab = this.tabs.find(t=>t.id===grupo); if(tab) this.active.set(tab.id); void this.captura.cargar('regimen'); void this.loadCatalogos(); this.ingreso = this.restore('ingreso', ''); this.ingresoRegistrado.set(this.restore('ingresoRegistrado', false)); for (const key of ['regimen','situacion','fechaCargo','fechaFinCargo','sueldo','vacaciones','numeroNomina','institucionSocial','institucionVivienda','mecanismoFinanciamiento','tipoVivienda','numeroSeguridadSocial','tipoPrestacion'] as const) this[key] = this.restore(key, ''); this.regimen = this.captura.valor('regimen',this.regimen,true); }
+ constructor() { const grupo = inject(ActivatedRoute).snapshot.queryParamMap.get('grupo'); const tab = this.tabs.find(t=>t.id===grupo); if(tab) this.active.set(tab.id); void this.captura.cargar('regimen'); void this.loadCatalogos(); this.ingreso = this.restore('ingreso', ''); this.ingresoRegistrado.set(this.restore('ingresoRegistrado', false)); for (const key of ['regimen','situacion','fechaCargo','fechaFinCargo','sueldo','vacaciones','numeroNomina','institucionSocial','institucionVivienda','mecanismoFinanciamiento','tipoVivienda','numeroSeguridadSocial','tipoPrestacion'] as const) this[key] = this.restore(key, ''); if (!this.readOnly) this.regimen = this.captura.valor('regimen',this.regimen,true); }
  changeTab(id: Section): void {this.active.set(id); this.feedback.set('');}
  open(which:'adscripcion'|'armas'):void {this.editing.set(null);this.modal.set(which);this.adscripcion=this.emptyAdscripcion();this.arma=this.emptyArma();this.municipiosAdscripcion.set([]);}
  close():void {this.modal.set(null);}
@@ -235,7 +239,7 @@ export class CondicionesLaboralesComponent {
   if (this.active() === 'prestaciones' && (!this.institucionSocial.trim() || !this.numeroSeguridadSocial.trim() || !this.tipoPrestacion.trim())) {
     this.feedback.set('Complete institución, número de seguridad social y prestaciones.'); return;
   }
-  const now = new Date().toLocaleString('es-MX'); this.savedAt.set(now); this.persist(); this.feedback.set('Validado. Enviando borrador al servidor...'); this.saveRequested.emit();
+  const now = new Date().toLocaleString('es-MX'); this.savedAt.set(now); this.persist(); this.feedback.set(this.editMode ? 'Validado. Conservando cambios en esta sesión...' : 'Validado. Enviando borrador al servidor...'); this.saveRequested.emit();
 }
  private emptyAdscripcion():Adscripcion {return {fechaInicioAdscripcion:'',placa:'',institucion:this.captura.valor('institucionAdscripcion','',true),dependencia:this.captura.valor('dependenciaAdscripcion','',true),entidad:'',municipio:'',jerarquia:'',estatus:this.captura.valor('estatusAdscripcion','',true)};}
  private emptyArma():Arma {return {tipo:'',licencia:'',fecha:'',vigencia:''};}

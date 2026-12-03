@@ -1,0 +1,35 @@
+<div class="flow-shell">
+  <app-institutional-header [displayName]="session?.displayName ?? 'Administrador Kardex'" [role]="session?.role ?? 'Administrador'" (logoutRequested)="logout()" />
+  <div class="flow-layout">
+    <app-sidebar [open]="sidebarOpen()" (toggled)="toggleSidebar()" />
+    @if (sidebarOpen()) { <button class="flow-sidebar-backdrop" type="button" aria-label="Cerrar navegación" (click)="closeMobileSidebar()"></button> }
+    <main class="flow-main">
+      <button type="button" class="flow-mobile-toggle" [attr.aria-expanded]="sidebarOpen()" aria-label="Abrir navegación" (click)="toggleSidebar()"><span></span><span></span><span></span></button>
+      <app-section-header title="Borradores" subtitle="Capturas pendientes de finalizar" [showBadges]="false" />
+      <div class="flow-content">
+        <div class="flow-actions borradores-back"><a routerLink="/panel-registro" class="flow-button flow-button--secondary">Volver a Registro</a></div>
+        <section class="flow-card" aria-labelledby="consulta-title">
+          <div class="flow-card__header">
+            <h2 id="consulta-title">Mis borradores</h2>
+            <button type="button" class="flow-button flow-button--primary" [disabled]="loading() || !!deleting()" (click)="open()">Nuevo borrador</button>
+          </div>
+          @if (notice()) { <p class="flow-notice" role="status">{{ notice() }}</p> }
+          @if (error()) { <p class="flow-notice flow-notice--warning" role="alert">{{ error() }}</p> }
+          @if (loading()) { <p role="status">Cargando…</p> }
+          @else {
+            @for (row of drafts(); track row.id) {
+              <article class="flow-result">
+                <div class="flow-result__info"><h3>{{ row.person.nombres || ('Borrador ' + row.id.slice(0, 8)) }} {{ row.person.primerApellido }} {{ row.person.segundoApellido }}</h3><p>{{ row.person.curp || 'CURP pendiente' }}</p></div>
+                <div class="flow-result__actions">
+                  <button class="flow-button flow-button--secondary" type="button" [disabled]="!!deleting()" (click)="open(row)">Continuar captura</button>
+                  @if (row.person.curp) { <button class="flow-button flow-button--primary" type="button" [disabled]="!!deleting()" (click)="open(row,true)">{{ flow.isProfileValidated(row.person.curp) ? 'Abrir expediente' : 'Validar registro' }}</button> }
+                  <button class="flow-button flow-button--danger" type="button" [disabled]="!!deleting()" (click)="deleteDraft(row)">{{ deleting() === row.id ? 'Eliminando…' : 'Eliminar' }}</button>
+                </div>
+              </article>
+            } @empty { <p class="flow-empty">Aún no tienes borradores en este navegador.</p> }
+          }
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

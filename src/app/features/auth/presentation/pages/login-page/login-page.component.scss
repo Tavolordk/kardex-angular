@@ -234,6 +234,7 @@
 }
 
 .field-group > label,
+.captcha-heading > label,
 .verification-method legend {
   display: block;
   width: 100%;
@@ -348,6 +349,18 @@
 
 .method-option img { flex: 0 0 17px; width: 17px; height: 17px; object-fit: contain; }
 .method-option span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Conserva la jerarquía, colores y acabado de la tarjeta de acceso. */
+.captcha-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.captcha-heading > label { width: auto; }
 
 .captcha-row {
   display: grid;
@@ -532,6 +545,32 @@
   color: rgba(255, 255, 255, .86);
   background: rgba(255, 255, 255, .06);
   font-size: 12px;
+}
+
+.timer-chip.captcha-timer {
+  min-height: 24px;
+  padding: 3px 10px;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timer-chip.captcha-timer::before {
+  content: '';
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .85;
+}
+
+.timer-chip.captcha-timer-warning {
+  border-color: rgba(246, 223, 170, .55);
+  color: #f6dfaa;
+  background: rgba(246, 223, 170, .08);
 }
 
 .timer-chip.expired { border-color: rgba(255, 190, 190, .55); color: #ffe2e2; }

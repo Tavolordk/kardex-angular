@@ -65,7 +65,7 @@ export class SessionMonitorService {
     if (this.identity !== identity) {
       this.identity = identity;
       this.lastActivity = this.readActivity(s) || now;
-      this.lastRefresh = now;
+      this.lastRefresh = deadline(s.expiresAt) <= now ? 0 : now;
       if (!this.readActivity(s)) this.setActivity(s,now);
     } else {
       this.lastActivity = Math.max(this.lastActivity,this.readActivity(s));
@@ -95,7 +95,7 @@ export class SessionMonitorService {
     const state = sessionState(now,this.lastActivity,s);
     if (state.reason) { this.end(state.reason); return; }
     if (this.isLogin() || !this.terms.isAccepted()) { this.zone.run(() => this.warning.set(false)); return; }
-    this.zone.run(() => { this.warning.set(state.warning); this.absoluteLimit.set(deadline(s.sessionExpiresAt) - now <= 120_000); if(state.warning) this.seconds.set(state.remaining); });
+    this.zone.run(() => { this.warning.set(state.warning); this.absoluteLimit.set(state.absoluteLimit); if(state.warning) this.seconds.set(state.remaining); });
     if (!state.warning && !this.refreshing && (now-this.lastRefresh >= REFRESH_MS || (deadline(s.expiresAt)-now <= 60_000 && now-this.lastRefresh >= 10_000))) void this.refresh();
   }
   private async refresh(): Promise<void> {
@@ -109,8 +109,7 @@ export class SessionMonitorService {
       const current = this.repo.getStoredSession();
       if (!this.ending && current?.refreshToken === s.refreshToken) {
         if (error instanceof HttpErrorResponse && [401,403].includes(error.status)) this.end('cerrada');
-        else if (!(error instanceof HttpErrorResponse) && error instanceof Error && error.name !== 'TimeoutError') this.end('cerrada');
-        // Fallo de red/servidor: conservar el acceso únicamente hasta su expiración.
+        // Un fallo temporal permite reintentar sin descartar la captura.
       }
     } finally { this.refreshing = false; }
   }
@@ -122,14 +121,28 @@ export class SessionMonitorService {
     const state = sessionState(now,this.lastActivity,s);
     if (state.reason) { this.end(state.reason); return; }
     // Una expiración absoluta no puede prolongarse desde el navegador.
-    if (deadline(s.sessionExpiresAt) - now <= 120_000) return;
+    if (state.absoluteLimit) return;
     this.setActivity(s,now);
     this.zone.run(() => this.warning.set(false));
     void this.refresh();
   }
-  rejectToken(token: string): void {
-    const current = this.repo.getStoredSession();
-    if (current?.accessToken === token) this.end('cerrada');
+  async renewForRequest(token: string): Promise<string> {
+    const current = this.repo.getSession();
+    if (!current || current.accessToken !== token || this.ending) throw new Error('La sesión cambió.');
+    this.sync(current, Date.now());
+    const state = sessionState(Date.now(), this.lastActivity, current);
+    if (state.reason) {
+      this.end(state.reason);
+      throw new Error('La sesión terminó.');
+    }
+    try {
+      const renewed = await this.repo.refreshSession();
+      return renewed.accessToken;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)
+          && this.repo.getStoredSession()?.refreshToken === current.refreshToken) this.end('cerrada');
+      throw error;
+    }
   }
   end(reason: SessionEndReason): void {
     if (this.ending) return;

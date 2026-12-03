@@ -1,3 +1,4 @@
+import { curpWorkspaceConsulta, esEdicionConsulta } from './draft-workspace';
 import { Injectable, inject } from '@angular/core';
 import { RegistroDraft, EMPTY_REGISTRO_DRAFT } from '../domain/models/registro.model';
 import { RegistroRepository } from '../domain/repositories/registro.repository';
@@ -19,8 +20,11 @@ export class HttpRegistroRepository extends RegistroRepository {
   private readonly flow = inject(KardexFlowService);
   private pending: Promise<void> = Promise.resolve();
 
+  waitForSaves(): Promise<void> { return this.pending; }
+
   async loadDraft(): Promise<RegistroDraft | null> {
     const local = await this.local.loadDraft();
+    if (curpWorkspaceConsulta()) return local;
     try {
       const remote = await this.api.get();
       if (!remote?.cedula) return local;
@@ -44,6 +48,12 @@ export class HttpRegistroRepository extends RegistroRepository {
   }
 
   async saveDraft(draft: RegistroDraft, section = 'datosPersonales'): Promise<void> {
+    const consulta = curpWorkspaceConsulta();
+    if (consulta) {
+      if (!esEdicionConsulta() || consulta !== draft.curp.trim().toUpperCase()) throw new Error('No se puede cambiar la identidad del expediente consultado.');
+      await this.local.saveDraft(draft);
+      return; // Edición aislada en memoria; no se invoca ninguna API de borradores.
+    }
     const selected = this.flow.selectedCurp();
     if (selected && selected !== draft.curp.trim().toUpperCase()) throw new Error('El borrador corresponde a otro expediente.');
     try {
@@ -69,6 +79,7 @@ export class HttpRegistroRepository extends RegistroRepository {
   }
 
   async clearDraft(): Promise<void> {
+    if (curpWorkspaceConsulta()) throw new Error('Expediente en modo consulta.');
     await this.pending;
     await this.api.delete(); // Si falla el DELETE se conserva el respaldo local.
     await this.local.clearDraft();

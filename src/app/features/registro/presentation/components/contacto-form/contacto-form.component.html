@@ -20,7 +20,7 @@
     </div>
   </section>
 
-  <div class="emergency-title-row"><p class="emergency-label">Contactos de emergencia ({{ contacts().length }})</p><button type="button" class="mini-add" (click)="openNew()">+ Agregar</button></div>
+  <div class="emergency-title-row"><p class="emergency-label">Contactos de emergencia ({{ contacts().length }})</p><button type="button" class="mini-add" [disabled]="contacts().length >= 2" (click)="openNew()">+ Agregar</button></div>
   <section class="emergency-grid">
     @for (contact of contacts(); track contact.id; let i = $index) {
       <article class="emergency-card">

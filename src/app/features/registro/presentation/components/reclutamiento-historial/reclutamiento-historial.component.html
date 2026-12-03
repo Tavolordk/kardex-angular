@@ -4,7 +4,7 @@
       <h3>Reclutamiento y selección</h3>
       <p>Historial y seguimiento de los procesos de reclutamiento y selección de la persona aspirante.</p>
     </div>
-    <button type="button" class="add-process" (click)="openModal()">+&nbsp;&nbsp;Agregar proceso</button>
+    @if (!readOnly) { <button type="button" class="add-process" (click)="openModal()">+&nbsp;&nbsp;Agregar proceso</button> }
   </header>
 
   <div class="table-area">
@@ -24,8 +24,8 @@
           <span role="cell">{{ process.fecha }}</span>
           <span role="cell"><em class="status" [class.approved]="process.estatus === 'Aprobado'">{{ process.estatus }}</em></span>
           <span class="actions" role="cell">
-            <button type="button" class="icon-action edit" aria-label="Editar proceso" title="Editar" (click)="editProcess(i)">✎</button>
-            <button type="button" class="icon-action delete" aria-label="Eliminar proceso" title="Eliminar" (click)="deleteProcess(i)">⌫</button>
+            <button type="button" class="icon-action edit" [attr.aria-label]="readOnly ? 'Ver proceso' : 'Editar proceso'" [title]="readOnly ? 'Ver' : 'Editar'" (click)="editProcess(i)">{{ readOnly ? 'Ver' : '✎' }}</button>
+            @if (!readOnly) { <button type="button" class="icon-action delete" aria-label="Eliminar proceso" title="Eliminar" (click)="deleteProcess(i)">⌫</button> }
           </span>
         </div>
       }
@@ -41,26 +41,26 @@
           <h3 id="process-modal-title">Reclutamiento y selección</h3>
         </header>
 
-        <form class="process-form" [formGroup]="processForm">
-          <label class="field required"><span>Folio único del proceso de reclutamiento</span><input appInputCase formControlName="folio" placeholder="Ej. ABCD000000MDFAAZP0" /></label>
-          <label class="field required"><span>Convocatoria</span><select formControlName="convocatoria" ><option value="">{{ captura.opciones('convocatoria').length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>@for (item of captura.opciones('convocatoria'); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }</select></label>
-          <label class="field required"><span>Perfil de ingreso</span><select formControlName="perfilIngreso" ><option value="">{{ captura.opciones('perfilIngreso').length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>@for (item of captura.opciones('perfilIngreso'); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }</select></label>
+        <form class="process-form" [formGroup]="processForm" [attr.inert]="readOnly ? '' : null">
+          <label class="field required"><span>Folio único del proceso de reclutamiento</span><input [disabled]="readOnly" appInputCase formControlName="folio" placeholder="Ej. ABCD000000MDFAAZP0" /></label>
+          <label class="field required"><span>Convocatoria</span><select [disabled]="readOnly" formControlName="convocatoria" ><option value="">{{ captura.opciones('convocatoria').length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>@for (item of captura.opciones('convocatoria'); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }</select></label>
+          <label class="field required"><span>Perfil de ingreso</span><select [disabled]="readOnly" formControlName="perfilIngreso" ><option value="">{{ captura.opciones('perfilIngreso').length ? 'Seleccione...' : 'Catálogo pendiente de disponibilidad' }}</option>@for (item of captura.opciones('perfilIngreso'); track item.id) { <option [value]="item.id">{{ item.descripcion }}</option> }</select></label>
 
-          <label class="field required"><span>Estrategia de reclutamiento</span><select formControlName="estrategia"><option value="">Seleccione...</option>@for (item of strategies(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-          @if(isOtherStrategy()) { <label class="field required"><span>Especifique la estrategia</span><input appInputCase formControlName="estrategiaDetalle" placeholder="Especifique la estrategia" maxlength="100" /></label> }
-          <label class="field required"><span>Fecha de registro al proceso</span><input appInputCase type="date" formControlName="fechaRegistro" /></label>
+          <label class="field required"><span>Estrategia de reclutamiento</span><select [disabled]="readOnly" formControlName="estrategia"><option value="">Seleccione...</option>@for (item of strategies(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+          @if(isOtherStrategy()) { <label class="field required"><span>Especifique la estrategia</span><input [disabled]="readOnly" appInputCase formControlName="estrategiaDetalle" placeholder="Especifique la estrategia" maxlength="100" /></label> }
+          <label class="field required"><span>Fecha de registro al proceso</span><input [disabled]="readOnly" appInputCase type="date" formControlName="fechaRegistro" /></label>
 
-          <label class="field required"><span>Estatus del proceso de selección</span><select formControlName="estatus"><option value="">Seleccione...</option>@for (item of statuses(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+          <label class="field required"><span>Estatus del proceso de selección</span><select [disabled]="readOnly" formControlName="estatus"><option value="">Seleccione...</option>@for (item of statuses(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
           <div class="field"><span>Tiempo del proceso de reclutamiento y selección</span><strong>{{elapsedTime()}}</strong></div>
-          @if(isFinalStatus()) {<label class="field required"><span>Resultado del proceso de selección</span><select formControlName="resultado"><option value="">Seleccione...</option>@for (item of results(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>}
+          @if(isFinalStatus()) {<label class="field required"><span>Resultado del proceso de selección</span><select [disabled]="readOnly" formControlName="resultado"><option value="">Seleccione...</option>@for (item of results(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>}
 
-          @if(requiresCause()) {<label class="field required"><span>Causa de no ingreso o no conclusión</span><select formControlName="causaNoIngreso"><option value="">Seleccione...</option>@for (item of noEntryCauses(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>}
-          @if(isFinalStatus()) {<label class="field required"><span>Fecha de resolución de selección</span><input type="date" formControlName="fechaResolucion" [min]="processForm.controls.fechaRegistro.value" /></label>}
+          @if(requiresCause()) {<label class="field required"><span>Causa de no ingreso o no conclusión</span><select [disabled]="readOnly" formControlName="causaNoIngreso"><option value="">Seleccione...</option>@for (item of noEntryCauses(); track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>}
+          @if(isFinalStatus()) {<label class="field required"><span>Fecha de resolución de selección</span><input [disabled]="readOnly" type="date" formControlName="fechaResolucion" [min]="processForm.controls.fechaRegistro.value" /></label>}
         </form>
       </div>
 
       <footer class="process-modal__actions">
-        <button type="button" class="add-process" (click)="addProcess()">{{ editingIndex() === null ? "Agregar proceso" : "Guardar cambios" }}</button>
+        @if (!readOnly) { <button type="button" class="add-process" (click)="addProcess()">{{ editingIndex() === null ? "Agregar proceso" : "Guardar cambios" }}</button> }
         <button type="button" class="icon-action" (click)="closeModal()">Cancelar</button>
       </footer>
     </section>
