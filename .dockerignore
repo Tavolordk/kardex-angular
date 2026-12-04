@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!kardex-nginx.conf
+!angular.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.app.json
+!scripts/
+!scripts/**
+!src/
+!src/**
+!public/
+!public/**
