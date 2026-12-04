@@ -25,7 +25,7 @@
     @for (contact of contacts(); track contact.id; let i = $index) {
       <article class="emergency-card">
         <div class="emergency-avatar" aria-hidden="true">{{ contact.nombre.charAt(0).toUpperCase() }}</div>
-        <div class="emergency-copy"><strong>{{ contact.nombre }}</strong><span>Parentesco: {{ contact.parentesco }}</span><span>Número: {{ contact.telefono }}</span></div>
+        <div class="emergency-copy"><strong>{{ contact.nombre }}</strong><span>Parentesco: {{ descripcionCatalogo(parentescos(), contact.parentesco) }}</span><span>Número: {{ contact.telefono }}</span></div>
         <div class="card-actions-inline emergency-actions"><button type="button" (click)="openEdit(i)">Editar</button><button type="button" class="danger" (click)="deleteContact(i)">Quitar</button></div>
       </article>
     } @empty {

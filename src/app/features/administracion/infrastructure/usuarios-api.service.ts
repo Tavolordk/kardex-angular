@@ -23,10 +23,10 @@ interface PaginaUsuarios {
   totalPaginas: number;
 }
 
-type GuardarUsuario = Omit<UsuarioListado, 'idUsuario' | 'rolUsuario' | 'entidad'> & {
+type GuardarUsuario = Partial<Omit<UsuarioListado, 'idUsuario' | 'rolUsuario' | 'entidad'>> & {
   idUsuario: number | null;
-  rolUsuario: number;
-  entidad: number | null;
+  rolUsuario?: number;
+  entidad?: number | null;
 };
 
 interface Respuesta<T> {

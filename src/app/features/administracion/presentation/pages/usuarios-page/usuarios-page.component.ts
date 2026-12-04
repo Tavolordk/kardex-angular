@@ -72,11 +72,12 @@ export class UsuariosPageComponent {
   readonly usuarios = signal<UsuarioListado[]>([]);
   readonly busqueda = signal('');
   readonly filtroRol = signal('Todos');
-  readonly modal = signal<'formulario' | 'eliminar' | null>(null);
+  readonly modal = signal<'formulario' | 'eliminar' | 'guardado' | null>(null);
   readonly editando = signal<UsuarioListado | null>(null);
   readonly porEliminar = signal<UsuarioListado | null>(null);
   readonly enviado = signal(false);
   readonly errorFormulario = signal('');
+  readonly mensajeGuardado = signal('');
   readonly aviso = signal('');
 
   readonly rolesAsignables = ROLES_ASIGNABLES;
@@ -149,6 +150,7 @@ export class UsuariosPageComponent {
   abrirRegistro(): void {
     if (!this.permitirAbrir(null, true)) return;
     this.editando.set(null);
+    this.formulario.enable();
     this.formulario.reset();
     this.prepararFormulario();
     this.modal.set('formulario');
@@ -157,12 +159,21 @@ export class UsuariosPageComponent {
   abrirEdicion(usuario: UsuarioListado): void {
     if (!this.permitirAbrir(usuario.idUsuario)) return;
     this.editando.set(usuario);
-    this.formulario.reset({
-      nombre: usuario.nombre ?? '', primerApellido: usuario.primerApellido ?? '',
-      segundoApellido: usuario.segundoApellido ?? '', numeroEmpleado: usuario.numeroEmpleado ?? '',
-      correo: usuario.correoElectronico ?? '', celular: usuario.celular ?? '',
-      rol: this.idCatalogo(usuario.rolUsuario, ROLES_ASIGNABLES), entidad: this.idCatalogo(usuario.entidad, ENTIDADES)
-    });
+    this.formulario.enable();
+    this.formulario.reset();
+    const campos = {
+      nombre: usuario.nombre, primerApellido: usuario.primerApellido,
+      segundoApellido: usuario.segundoApellido, numeroEmpleado: usuario.numeroEmpleado,
+      correo: usuario.correoElectronico, celular: usuario.celular,
+      rol: this.idCatalogo(usuario.rolUsuario, ROLES_ASIGNABLES),
+      entidad: this.idCatalogo(usuario.entidad, ENTIDADES)
+    };
+    for (const campo of Object.keys(campos) as (keyof typeof campos)[]) {
+      const control = this.formulario.controls[campo];
+      const valor = campos[campo];
+      if (valor == null || !String(valor).trim()) control.disable();
+      else control.setValue(String(valor));
+    }
     this.prepararFormulario();
     this.modal.set('formulario');
   }
@@ -176,8 +187,8 @@ export class UsuariosPageComponent {
 
   private dialogoActivo?: HTMLDialogElement;
 
-  @ViewChild('dialogoBaja')
-  set dialogoBaja(ref: ElementRef<HTMLDialogElement> | undefined) {
+  @ViewChild('dialogoUsuarios')
+  set dialogoUsuarios(ref: ElementRef<HTMLDialogElement> | undefined) {
     this.dialogoActivo = ref?.nativeElement;
     if (this.dialogoActivo && !this.dialogoActivo.open) this.dialogoActivo.showModal();
   }
@@ -222,12 +233,17 @@ export class UsuariosPageComponent {
   async registrarUsuario(): Promise<void> {
     if (this.guardando()) return;
     this.enviado.set(true);
-    const f = this.formulario.getRawValue();
+    const f = this.formulario.value;
     const actual = this.editando();
     const error = this.validarCambio(actual ? actual.idUsuario : null, actual === null);
     if (error) { this.errorFormulario.set(error); return; }
-    if (this.formulario.invalid || !f.nombre.trim() || !f.primerApellido.trim() || !ROLES_ASIGNABLES.some(r => String(r.id) === f.rol)
-      || (f.entidad !== '' && !ENTIDADES.some(e => String(e.id) === f.entidad))) {
+    if (this.formulario.disabled) {
+      this.errorFormulario.set('Este usuario no tiene campos disponibles para editar.');
+      return;
+    }
+    if (this.formulario.invalid || (f.nombre !== undefined && !f.nombre.trim()) || (f.primerApellido !== undefined && !f.primerApellido.trim())
+      || (f.rol !== undefined && !ROLES_ASIGNABLES.some(r => String(r.id) === f.rol))
+      || (f.entidad && !ENTIDADES.some(e => String(e.id) === f.entidad))) {
       this.formulario.markAllAsTouched();
       this.errorFormulario.set('Revisa el nombre, los apellidos, el contacto y las selecciones de rol y entidad.');
       return;
@@ -235,10 +251,14 @@ export class UsuariosPageComponent {
     await this.ejecutarCambio(async () => {
       await this.api.guardar({
         idUsuario: actual?.idUsuario ?? null,
-        nombre: f.nombre.trim(), primerApellido: f.primerApellido.trim(),
-        segundoApellido: f.segundoApellido.trim() || null, numeroEmpleado: f.numeroEmpleado.trim() || null,
-        correoElectronico: f.correo.trim() || null, celular: f.celular.trim() || null,
-        rolUsuario: Number(f.rol), entidad: f.entidad ? Number(f.entidad) : null
+        ...(f.nombre !== undefined && { nombre: f.nombre.trim() }),
+        ...(f.primerApellido !== undefined && { primerApellido: f.primerApellido.trim() }),
+        ...(f.segundoApellido !== undefined && { segundoApellido: f.segundoApellido.trim() || null }),
+        ...(f.numeroEmpleado !== undefined && { numeroEmpleado: f.numeroEmpleado.trim() || null }),
+        ...(f.correo !== undefined && { correoElectronico: f.correo.trim() || null }),
+        ...(f.celular !== undefined && { celular: f.celular.trim() || null }),
+        ...(f.rol !== undefined && { rolUsuario: Number(f.rol) }),
+        ...(f.entidad !== undefined && { entidad: f.entidad ? Number(f.entidad) : null })
       });
     }, actual ? 'Usuario actualizado.' : 'Usuario registrado.');
   }
@@ -265,8 +285,14 @@ export class UsuariosPageComponent {
       this.errorFormulario.set(error instanceof Error ? error.message : 'No se pudo completar la operación.');
       return;
     } finally { this.guardando.set(false); }
+    const esGuardado = this.modal() === 'formulario';
     this.cerrarModal();
-    this.aviso.set(mensaje);
+    if (esGuardado) {
+      this.mensajeGuardado.set(mensaje);
+      this.modal.set('guardado');
+    } else {
+      this.aviso.set(mensaje);
+    }
     await this.cargar(this.pagina());
   }
 
@@ -275,7 +301,7 @@ export class UsuariosPageComponent {
     if (!texto) return '';
     const opcion = opciones.find(o => this.normalizar(o.descripcion) === texto ||
       (/^\d+$/.test(texto) && o.id === Number(texto)));
-    return opcion ? String(opcion.id) : 'desconocido';
+    return opcion ? String(opcion.id) : '';
   }
 
   toggleSidebar(): void { this.sidebarOpen.update(value => !value); }

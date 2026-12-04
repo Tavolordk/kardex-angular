@@ -19,6 +19,14 @@ export function opcionSeleccionada(opciones: CatalogoOption[], valor: string): C
   return coincidencias.length === 1 ? coincidencias[0] : undefined;
 }
 
+/** Descripción para consulta; una clave sin coincidencia no identifica una opción. */
+export function descripcionCatalogo(opciones: CatalogoOption[], valor: unknown): string {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return 'Sin datos';
+  return opcionSeleccionada(opciones, texto)?.label ??
+    (/^-?\d+$/.test(texto) ? 'Descripción no disponible' : texto);
+}
+
 /** Valor de un selector basado en etiquetas; no conserva opciones inexistentes. */
 export function valorCatalogoVigente(opciones: CatalogoOption[], valor: string | null | undefined): string {
   return opcionSeleccionada(opciones, String(valor ?? ''))?.value ?? '';

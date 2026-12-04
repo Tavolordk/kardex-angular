@@ -1,3 +1,4 @@
+import { opcionSeleccionada } from '../domain/models/seleccion-catalogo';
 import { CATALOGOS_LOCALES, catalogoLocal } from '../domain/models/catalogos-locales';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
@@ -103,7 +104,7 @@ export class CatalogosService {
   }> {
     try {
       const opciones = await this.estadosCarto();
-      if (opciones.length && (!valorGuardado || opciones.some(item => item.value === valorGuardado))) {
+      if (opciones.length && (!valorGuardado || opcionSeleccionada(opciones, valorGuardado))) {
         return { opciones, fuente: 'carto' };
       }
     } catch { /* Si no está disponible Carto, conservar RNPSP. */ }

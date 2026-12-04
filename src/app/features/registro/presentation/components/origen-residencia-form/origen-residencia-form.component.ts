@@ -1,3 +1,4 @@
+import { descripcionCatalogo, opcionSeleccionada } from '../../../../catalogos/domain/models/seleccion-catalogo';
 import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -22,6 +23,7 @@ export class OrigenResidenciaFormComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly form = input.required<FormGroup>();
 
+  readonly descripcionCatalogo = descripcionCatalogo;
   readonly entidades = signal<CatalogoOption[]>([]);
   readonly municipios = signal<CatalogoOption[]>([]);
   readonly localidades = signal<CatalogoOption[]>([]);
@@ -80,7 +82,7 @@ export class OrigenResidenciaFormComponent implements OnInit {
         const estados = await this.catalogos.estadosCarto();
         const selected = String(this.form().get('entidadResidencia')?.value || '');
         this.cartoDisponible = estados.length > 0 && estados.every(option => Number.isInteger(Number(option.id))) &&
-          (!selected || estados.some(option => option.value === selected));
+          (!selected || !!opcionSeleccionada(estados, selected));
         if (this.cartoDisponible) this.entidades.set(estados);
       } catch { this.cartoDisponible = false; }
       if (!this.cartoDisponible) this.entidades.set(await this.catalogos.entidadesRnpsp());
@@ -114,11 +116,11 @@ export class OrigenResidenciaFormComponent implements OnInit {
       await this.loadLocalidades();
     } catch {
       if (request !== this.municipioRequest) return;
-      if (this.cartoDisponible) {
+      if (this.cartoDisponible && !/^-?\d+$/.test(String(this.form().get('municipioResidencia')?.value ?? ''))) {
         try {
           const legacy = await this.catalogos.entidadesRnpsp();
           const selected = String(this.form().get('entidadResidencia')?.value || '');
-          const legacyId = entidadRnpspId(legacy, selected);
+          const legacyId = entidadRnpspId(legacy, opcionSeleccionada(this.entidades(), selected)?.label ?? selected);
           if (legacyId !== null) {
             const municipios = await this.catalogos.municipiosRnpsp(legacyId);
             if (request !== this.municipioRequest) return;

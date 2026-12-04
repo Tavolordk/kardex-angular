@@ -1,3 +1,5 @@
+import { opcionSeleccionada } from './seleccion-catalogo';
+
 /** Sobre de respuesta utilizado por los catálogos cartográficos. */
 export interface CatalogoApiResponse<T> {
   success: boolean;
@@ -29,7 +31,7 @@ export type CatalogoRnpspId = 1 | 2 | 3 | 5 | 6 | 8 | 9 | 10;
 
 /** Devuelve el identificador requerido para filtrar municipios por entidad. */
 export function entidadRnpspId(options: CatalogoOption[], selected: string): number | null {
-  const raw = options.find(option => option.value === selected)?.id;
+  const raw = opcionSeleccionada(options, selected)?.id;
   if (raw === undefined || raw === null || String(raw).trim() === '') return null;
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : null;

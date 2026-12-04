@@ -1,5 +1,5 @@
 import { ActivatedRoute } from '@angular/router';
-import { claveOpcion, opcionSeleccionada, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
+import { descripcionCatalogo, claveOpcion, opcionSeleccionada, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, OnInit, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -42,6 +42,7 @@ export class IdentificacionFormComponent implements OnInit {
   readonly paises = signal<CatalogoOption[]>([]);
   readonly estadosCiviles = signal<CatalogoOption[]>([]);
   readonly vulnerabilidades = signal<CatalogoOption[]>([]);
+  readonly descripcionCatalogo = descripcionCatalogo;
   readonly claveOpcion = claveOpcion;
   readonly nacionalidadesRnpsp = signal<CatalogoOption[]>([]);
   readonly tiposSangre = signal<CatalogoOption[]>([]);
@@ -52,7 +53,7 @@ export class IdentificacionFormComponent implements OnInit {
   private fuenteGeografica: 'carto' | 'rnpsp' = 'rnpsp';
   isMexico(): boolean {
     const selected = String(this.form().get('nacionalidad')?.value || '');
-    const label = this.paises().find(p => String(p.value) === selected)?.label || selected;
+    const label = opcionSeleccionada(this.paises(), selected)?.label || selected;
     return /M[EÉ]XICO/i.test(label);
   }
   onCountryChange(): void {
@@ -96,7 +97,7 @@ export class IdentificacionFormComponent implements OnInit {
     const request = ++this.municipioRequest;
     this.municipiosNacimiento.set([]);
     const idEntidad = entidadRnpspId(this.entidades(), String(this.form().get('entidadNacimiento')?.value || ''));
-    if (!this.isMexico()) return;
+    if (!this.readOnly && !this.isMexico()) return;
     if (idEntidad === null) {
       if (this.form().get('entidadNacimiento')?.value && this.entidades().length)
         this.catalogError.set('La entidad seleccionada no tiene un identificador válido para consultar municipios.');
@@ -109,11 +110,11 @@ export class IdentificacionFormComponent implements OnInit {
       if (request === this.municipioRequest) this.municipiosNacimiento.set(municipios);
     } catch {
       if (request !== this.municipioRequest) return;
-      if (this.fuenteGeografica === 'carto') {
+      if (this.fuenteGeografica === 'carto' && !/^-?\d+$/.test(String(this.form().get('municipioNacimiento')?.value ?? ''))) {
         try {
           const entidadesAnteriores = await this.catalogos.entidadesRnpsp();
           const actual = String(this.form().get('entidadNacimiento')?.value || '');
-          const idAnterior = entidadRnpspId(entidadesAnteriores, actual);
+          const idAnterior = entidadRnpspId(entidadesAnteriores, opcionSeleccionada(this.entidades(), actual)?.label ?? actual);
           if (idAnterior !== null) {
             const municipios = await this.catalogos.municipiosRnpsp(idAnterior);
             if (request !== this.municipioRequest) return;
@@ -130,9 +131,8 @@ export class IdentificacionFormComponent implements OnInit {
 
   private verificarSeleccion(key: string, options: CatalogoOption[]): void {
     const control = this.form().get(key);
-    if (!control || control.disabled) return;
+    if (this.readOnly || !control || control.disabled) return;
     const valor = valorCatalogoVigente(options, control.value);
-    if (this.readOnly && !valor) return;
     if (control.value !== valor) control.setValue(valor, {emitEvent:false});
   }
 
@@ -164,7 +164,7 @@ export class IdentificacionFormComponent implements OnInit {
       // Solo se conserva una selección que exista en el catálogo vigente.
       // Un valor obsoleto vuelve a «Seleccione...»; no se asigna otra nacionalidad automáticamente.
       const valorVigente = seleccion ? claveOpcion(seleccion) : '';
-      if (control && !control.disabled && (!this.readOnly || !!valorVigente) && control.value !== valorVigente) {
+      if (control && !control.disabled && !this.readOnly && control.value !== valorVigente) {
         control.setValue(valorVigente);
       }
     }
@@ -184,7 +184,8 @@ export class IdentificacionFormComponent implements OnInit {
 
   hasVulnerableGroup(group: string): boolean {
     const selected = this.form().get('gruposVulnerables')?.value as string[] | null;
-    return selected?.includes(group) ?? false;
+    if (!this.readOnly) return selected?.includes(group) ?? false;
+    return selected?.some(value => opcionSeleccionada(this.vulnerabilidades(), String(value))?.value === group) ?? false;
   }
 
   toggleVulnerableGroup(group: string, checked: boolean): void {

@@ -1,4 +1,4 @@
-import { valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
+import { descripcionCatalogo, valorCatalogoVigente } from '../../../../catalogos/domain/models/seleccion-catalogo';
 import { catalogoLocal } from '../../../../catalogos/domain/models/catalogos-locales';
 import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } from '@angular/core';
 import { CatalogoOption } from '../../../../catalogos/domain/models/catalogo.model';
@@ -17,6 +17,7 @@ import { EmergencyContact, NormalContact } from '../../../domain/models/registro
 })
 export class ContactoFormComponent implements OnInit {
   private readonly catalogos = inject(CatalogosService);
+  readonly descripcionCatalogo = descripcionCatalogo;
   readonly parentescos = signal<CatalogoOption[]>([]);
 
   async ngOnInit(): Promise<void> {

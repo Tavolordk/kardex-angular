@@ -104,36 +104,47 @@
           <form [formGroup]="formulario" (ngSubmit)="registrarUsuario()" novalidate>
             <div class="usuarios-modal-form-body">
               <div class="usuarios-modal-title-row"><h2 id="usuarios-modal-title">{{ editando() ? 'Editar usuario' : 'Registrar usuario' }}</h2><button type="button" class="usuarios-close" aria-label="Cerrar formulario" (click)="cerrarModal()">×</button></div>
+              @if (editando() && formulario.disabled) { <p>Este usuario no tiene campos disponibles para editar.</p> }
               <div class="usuarios-form-grid">
-                <div class="usuarios-form-field"><label for="usuario-nombre">NOMBRE <span class="obligatorio">*</span></label><input id="usuario-nombre" formControlName="nombre" placeholder="Ej. Raúl" autocomplete="given-name" maxlength="100" [attr.aria-invalid]="enviado() && formulario.controls.nombre.invalid" />
+                <div class="usuarios-form-field" [hidden]="formulario.controls.nombre.disabled"><label for="usuario-nombre">NOMBRE <span class="obligatorio">*</span></label><input id="usuario-nombre" formControlName="nombre" placeholder="Ej. Raúl" autocomplete="given-name" maxlength="100" [attr.aria-invalid]="enviado() && formulario.controls.nombre.invalid" />
                   @if (enviado() && formulario.controls.nombre.invalid) { <small class="usuarios-error">Ingresa el nombre.</small> }</div>
-                <div class="usuarios-form-field"><label for="usuario-ape1">PRIMER APELLIDO <span class="obligatorio">*</span></label><input id="usuario-ape1" formControlName="primerApellido" placeholder="Ej. Pérez" autocomplete="family-name" maxlength="100" [attr.aria-invalid]="enviado() && formulario.controls.primerApellido.invalid" />
+                <div class="usuarios-form-field" [hidden]="formulario.controls.primerApellido.disabled"><label for="usuario-ape1">PRIMER APELLIDO <span class="obligatorio">*</span></label><input id="usuario-ape1" formControlName="primerApellido" placeholder="Ej. Pérez" autocomplete="family-name" maxlength="100" [attr.aria-invalid]="enviado() && formulario.controls.primerApellido.invalid" />
                   @if (enviado() && formulario.controls.primerApellido.invalid) { <small class="usuarios-error">Ingresa el primer apellido.</small> }</div>
-                <div class="usuarios-form-field"><label for="usuario-ape2">SEGUNDO APELLIDO</label><input id="usuario-ape2" formControlName="segundoApellido" placeholder="Ej. García" maxlength="100" /></div>
-                <div class="usuarios-form-field"><label for="usuario-empleado">NÚMERO DE EMPLEADO</label><input id="usuario-empleado" formControlName="numeroEmpleado" placeholder="Ej. 00876788" maxlength="30" autocomplete="off" /></div>
-                <div class="usuarios-form-field"><label for="usuario-correo">CORREO ELECTRÓNICO *</label><input id="usuario-correo" formControlName="correo" type="email" placeholder="Ej. nombre.apellido@dominio.gob.mx" autocomplete="email" maxlength="254" [attr.aria-invalid]="enviado() && formulario.controls.correo.invalid" /></div>
-                <div class="usuarios-form-field"><label for="usuario-celular">CELULAR</label><input id="usuario-celular" formControlName="celular" type="tel" inputmode="numeric" placeholder="Ej. 5567876788" maxlength="10" autocomplete="tel" [attr.aria-invalid]="enviado() && formulario.controls.celular.invalid" /></div>
-                <div class="usuarios-form-field"><label for="usuario-rol">ROL DE USUARIO *</label>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.segundoApellido.disabled"><label for="usuario-ape2">SEGUNDO APELLIDO</label><input id="usuario-ape2" formControlName="segundoApellido" placeholder="Ej. García" maxlength="100" /></div>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.numeroEmpleado.disabled"><label for="usuario-empleado">NÚMERO DE EMPLEADO</label><input id="usuario-empleado" formControlName="numeroEmpleado" placeholder="Ej. 00876788" maxlength="30" autocomplete="off" /></div>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.correo.disabled"><label for="usuario-correo">CORREO ELECTRÓNICO *</label><input id="usuario-correo" formControlName="correo" type="email" placeholder="Ej. nombre.apellido@dominio.gob.mx" autocomplete="email" maxlength="254" [attr.aria-invalid]="enviado() && formulario.controls.correo.invalid" /></div>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.celular.disabled"><label for="usuario-celular">CELULAR</label><input id="usuario-celular" formControlName="celular" type="tel" inputmode="numeric" placeholder="Ej. 5567876788" maxlength="10" autocomplete="tel" [attr.aria-invalid]="enviado() && formulario.controls.celular.invalid" /></div>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.rol.disabled"><label for="usuario-rol">ROL DE USUARIO *</label>
                   <select id="usuario-rol" formControlName="rol">
                     <option value="">Seleccione un rol</option>
-                    @if (formulario.controls.rol.value === 'desconocido') { <option value="desconocido" disabled>Rol actual fuera del catálogo: {{ editando()?.rolUsuario }}</option> }
                     @for (rol of rolesAsignables; track rol.id) { <option [value]="rol.id">{{ rol.descripcion }}</option> }
                   </select></div>
-                <div class="usuarios-form-field"><label for="usuario-entidad">ENTIDAD FEDERATIVA</label>
+                <div class="usuarios-form-field" [hidden]="formulario.controls.entidad.disabled"><label for="usuario-entidad">ENTIDAD FEDERATIVA</label>
                   <select id="usuario-entidad" formControlName="entidad">
                     <option value="">Sin entidad asignada</option>
-                    @if (formulario.controls.entidad.value === 'desconocido') { <option value="desconocido" disabled>Entidad actual fuera del catálogo: {{ editando()?.entidad }}</option> }
                     @for (entidad of entidades; track entidad.id) { <option [value]="entidad.id">{{ entidad.descripcion }}</option> }
                   </select></div>
               </div>
               @if (errorFormulario()) { <p class="usuarios-form-error" role="alert">{{ errorFormulario() }}</p> }
             </div>
-            <footer class="usuarios-modal-footer"><button [disabled]="guardando()" type="submit" class="usuarios-primary-button"><span aria-hidden="true">+</span> {{ editando() ? 'Guardar cambios' : 'Registrar usuario' }}</button></footer>
+            <footer class="usuarios-modal-footer"><button [disabled]="guardando() || formulario.disabled" type="submit" class="usuarios-primary-button"><span aria-hidden="true">+</span> {{ editando() ? 'Guardar cambios' : 'Registrar usuario' }}</button></footer>
           </form>
         </section>
+      } @else if (modal() === 'guardado') {
+        <dialog #dialogoUsuarios class="usuarios-confirmacion" aria-labelledby="usuarios-exito-title"
+          aria-describedby="usuarios-exito-description" (cancel)="$event.preventDefault(); cerrarModal()"
+          (click)="cerrarDesdeFondo($event)">
+          <div class="confirmacion-interior">
+            <div class="confirmacion-cuerpo">
+              <header class="confirmacion-titulo"><h2 id="usuarios-exito-title">Guardado exitoso</h2></header>
+              <p id="usuarios-exito-description">{{ mensajeGuardado() }}</p>
+            </div>
+            <footer class="usuarios-modal-footer"><button type="button" autofocus class="usuarios-primary-button" (click)="cerrarModal()">Aceptar</button></footer>
+          </div>
+        </dialog>
       } @else {
         @if (porEliminar(); as usuario) {
-        <dialog #dialogoBaja class="usuarios-confirmacion" role="alertdialog"
+        <dialog #dialogoUsuarios class="usuarios-confirmacion" role="alertdialog"
           aria-labelledby="usuarios-delete-title" aria-describedby="usuarios-delete-description"
           (cancel)="$event.preventDefault(); cerrarModal()" (click)="cerrarDesdeFondo($event)">
           <div class="confirmacion-interior">
